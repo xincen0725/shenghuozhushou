@@ -1,0 +1,25 @@
+# 本地与临时产物
+.workdocs/
+node_modules/
+*.log
+*.tmp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# 编辑器
+.vscode/
+.idea/
+
+# 敏感数据：任何本地库文件、导入源、导出结果都不入库
+data/*.local.json
+data/ipv4.json
+data/phone.json
+data/*.dat
+exports/
+samples/
+*.csv
+!data/README.md
+
+# 构建产物
+dist/

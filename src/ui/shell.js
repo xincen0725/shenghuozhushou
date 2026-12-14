@@ -1,0 +1,379 @@
+(function (root) {
+  'use strict';
+
+  var SHT = root.SHT = root.SHT || {};
+  var ui = SHT.ui = SHT.ui || {};
+  ui.pages = ui.pages || {};
+
+  var el = function (t, p, k) { return ui.h.el(t, p, k); };
+
+  var GROUPS = [
+    { name: '生成', ids: ['uuid', 'password', 'name-en', 'name-zh', 'mock'] },
+    { name: '查询', ids: ['ip', 'phone', 'yellow', 'lookup'] },
+    { name: '编解码', ids: ['hash', 'codec', 'crypt'] },
+    { name: '数据', ids: ['netcalc', 'data'] }
+  ];
+
+  var FALLBACK = { uuid: ['UUID 生成', '批量生成通用唯一标识与短 ID'],
+    hash: ['哈希摘要', '多算法摘要、HMAC 与哈希识别'], password: ['密码生成', '强随机密码、口令短语与强度评估'],
+    'name-en': ['英文姓名', '英文人名与账号名批量生成'], 'name-zh': ['中文姓名', '常见字中文姓名批量生成'],
+    mock: ['模拟数据', '身份证、银行卡等合规测试数据'], ip: ['IP 归属查询', '按本地数据查 IP 归属与网段'],
+    phone: ['手机号归属', '号段归属、区号与号码类型'], yellow: ['本地黄页', '商家名录与站点导航的离线检索'],
+    lookup: ['速查表', '状态码、MIME、端口、区号等速查'], codec: ['编码转换', 'Base64、URL、JSON、正则与文本比对'],
+    crypt: ['加密工具', 'AES、RSA、TOTP 与二维码'], netcalc: ['网段计算', 'CIDR 换算、拆分、聚合'], data: ['数据管理', '本地数据导入导出与环境自检'] };
+
+  function THEME_KEY() { return 'sht-theme'; }
+
+  function readTheme() {
+    try { return root.localStorage.getItem(THEME_KEY()) || 'auto'; } catch (e) { return 'auto'; }
+  }
+
+  function applyTheme(mode) {
+    var html = document.documentElement;
+    if (mode === 'auto') html.removeAttribute('data-theme');
+    else html.setAttribute('data-theme', mode);
+    try { root.localStorage.setItem(THEME_KEY(), mode); } catch (e) { /* 存储不可写时仅本次生效 */ }
+  }
+
+  var svgIcon = function (d, title) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.4');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    if (title) svg.setAttribute('data-label', title);
+    var path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.appendChild(path);
+    return svg;
+  };
+
+  var ICON = {
+    sun: 'M8 2.2v1.2M8 12.6v1.2M2.2 8h1.2M12.6 8h1.2M3.9 3.9l.9.9M11.2 11.2l.9.9M12.1 3.9l-.9.9M4.8 11.2l-.9.9',
+    moon: 'M12.6 9.4A5.2 5.2 0 0 1 6.6 3.4 5.4 5.4 0 1 0 12.6 9.4z',
+    auto: 'M8 1.8a6.2 6.2 0 1 0 0 12.4V1.8z',
+    menu: 'M2.5 4.5h11M2.5 8h11M2.5 11.5h11',
+    search: 'M7.2 12.2a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM10.8 10.8l2.7 2.7',
+    dot: 'M8 3.2l3.4 6.4H4.6z'
+  };
+
+  var state = { route: '', paletteOpen: false };
+
+  function getPages() {
+    var list = [];
+    GROUPS.forEach(function (g) {
+      g.ids.forEach(function (id) {
+        var p = ui.pages[id];
+        list.push({
+          id: id,
+          group: g.name,
+          title: (p && p.title) || (FALLBACK[id] ? FALLBACK[id][0] : id),
+          desc: (p && p.desc) || (FALLBACK[id] ? FALLBACK[id][1] : ''),
+          page: p
+        });
+      });
+    });
+    return list;
+  }
+
+  function currentRoute() {
+    var raw = String(location.hash || '').replace(/^#\/?/, '').trim();
+    if (!raw) return 'uuid';
+    return raw.split('?')[0];
+  }
+
+  function toast(message, kind) {
+    var box = document.getElementById('sht-toast');
+    if (!box) {
+      box = el('div', { id: 'sht-toast', class: 'toast', attrs: { role: 'status', 'aria-live': 'polite' } });
+      document.body.appendChild(box);
+    }
+    box.className = 'toast' + (kind === 'bad' ? ' bad' : '');
+    box.textContent = String(message || '');
+    void box.offsetWidth;
+    box.classList.add('show');
+    clearTimeout(box._timer);
+    box._timer = setTimeout(function () { box.classList.remove('show'); }, 2200);
+  }
+
+  ui.toast = toast;
+
+  function buildSidebar(pages) {
+    var nav = el('nav', { class: 'nav', attrs: { 'aria-label': '工具导航' } });
+    GROUPS.forEach(function (g) {
+      var group = el('div', { class: 'nav-group' });
+      group.appendChild(el('div', { class: 'nav-group-title', text: g.name }));
+      g.ids.forEach(function (id) {
+        var meta = pages.filter(function (p) { return p.id === id; })[0];
+        var link = el('a', { class: 'nav-link', href: '#/' + id, dataset: { route: id } });
+        var icon = svgIcon(ICON.dot);
+        icon.setAttribute('class', 'nav-dot');
+        link.appendChild(icon);
+        link.appendChild(el('span', { text: meta ? meta.title : id }));
+        group.appendChild(link);
+      });
+      nav.appendChild(group);
+    });
+    return nav;
+  }
+
+  function buildTopbar(pages, onMenu, onPalette, search) {
+    var shell = el('div', { class: 'search-shell' }, [
+      svgIcon(ICON.search),
+      el('input', { class: 'search-input', type: 'search', placeholder: '搜索工具…', id: 'sht-search', attrs: { 'aria-label': '搜索工具' } })
+    ]);
+    var input = shell.querySelector('input');
+    search.input = input;
+    input.addEventListener('input', function () {
+      if (!state.paletteOpen) openPalette(pages, input.value);
+      else mirrorSearch(input.value);
+    });
+    input.addEventListener('focus', function () { if (!state.paletteOpen) openPalette(pages, input.value); });
+    var kbdBtn = el('button', { type: 'button', class: 'kbd-btn', onClick: function () { openPalette(pages, ''); } },
+      [el('span', { text: '命令面板' }), el('kbd', { text: 'Ctrl K' })]);
+    var themeBtn = el('button', { type: 'button', class: 'btn ghost sm sht-theme-btn', onClick: function () { cycleTheme(); } });
+    themeBtn.setAttribute('aria-label', '切换主题');
+    return { bar: el('header', { class: 'topbar' }, [
+      el('button', { type: 'button', class: 'menu-btn', onClick: onMenu, attrs: { 'aria-label': '打开导航' } }, svgIcon(ICON.menu)),
+      shell,
+      kbdBtn,
+      themeBtn
+    ]), themeBtn: themeBtn };
+  }
+
+  function cycleTheme() {
+    var order = ['auto', 'light', 'dark'];
+    var next = order[(order.indexOf(readTheme()) + 1) % order.length];
+    applyTheme(next);
+    paintThemeBtn();
+    toast(next === 'auto' ? '主题：跟随系统' : next === 'light' ? '主题：浅色' : '主题：深色');
+  }
+
+  var themeLabels = { auto: '跟随系统', light: '浅色', dark: '深色' };
+  var themeIcons = { auto: ICON.auto, light: ICON.sun, dark: ICON.moon };
+
+  function paintThemeBtn() {
+    var btns = document.querySelectorAll('.sht-theme-btn, .theme-btn');
+    var mode = readTheme();
+    Array.prototype.forEach.call(btns, function (btn) {
+      ui.h.clear(btn);
+      btn.appendChild(svgIcon(themeIcons[mode]));
+      btn.appendChild(el('span', { text: themeLabels[mode] }));
+    });
+  }
+
+  var palette = { root: null, input: null, list: null, items: [], cursor: 0, pages: [] };
+
+  function mirrorSearch(value) {
+    if (!palette.input) return;
+    palette.input.value = value;
+    filterPalette(value);
+  }
+
+  function openPalette(pages, query) {
+    if (palette.root) return;
+    palette.pages = pages;
+    var input = el('input', {
+      type: 'text', placeholder: '输入工具名或关键字', value: query || '',
+      attrs: { 'aria-label': '命令面板搜索', role: 'combobox', 'aria-expanded': 'true' }
+    });
+    var list = el('ul', { attrs: { role: 'listbox' } });
+    var box = el('div', { class: 'palette', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': '命令面板' } }, [
+      input, list, el('div', { class: 'palette-foot', text: '↑ ↓ 选择 · Enter 打开 · Esc 关闭' })
+    ]);
+    var overlay = el('div', { class: 'overlay', onClick: function (ev) { if (ev.target === overlay) closePalette(); } }, box);
+    document.body.appendChild(overlay);
+    palette.root = overlay;
+    palette.input = input;
+    palette.list = list;
+    palette.cursor = 0;
+    state.paletteOpen = true;
+    input.addEventListener('input', function () { filterPalette(input.value); });
+    input.addEventListener('keydown', onPaletteKey);
+    filterPalette(query || '');
+    input.focus();
+    input.select();
+  }
+
+  function closePalette() {
+    if (!palette.root) return;
+    palette.root.remove();
+    palette.root = null;
+    palette.input = null;
+    palette.list = null;
+    palette.items = [];
+    state.paletteOpen = false;
+    var s = document.getElementById('sht-search');
+    if (s) s.value = '';
+  }
+
+  function filterPalette(q) {
+    if (!palette.list) return;
+    var query = String(q || '').trim().toLowerCase();
+    var items = palette.pages.filter(function (p) {
+      if (!query) return true;
+      return (p.title + ' ' + p.id + ' ' + p.desc + ' ' + p.group).toLowerCase().indexOf(query) >= 0;
+    }).slice(0, 40);
+    palette.items = items;
+    palette.cursor = 0;
+    ui.h.clear(palette.list);
+    if (!items.length) {
+      palette.list.appendChild(el('li', {}, el('div', { class: 'table-empty', text: '没有匹配的工具' })));
+      return;
+    }
+    items.forEach(function (p, i) {
+      var btn = el('button', { type: 'button', attrs: { role: 'option' }, onClick: function () { go(p.id); } }, [
+        el('span', { text: p.title }),
+        el('span', { class: 'hit', text: p.desc }),
+        el('span', { class: 'grp', text: p.group })
+      ]);
+      var li = el('li', {}, btn);
+      li.dataset.i = String(i);
+      palette.list.appendChild(li);
+    });
+    paintCursor();
+  }
+
+  function paintCursor() {
+    if (!palette.list) return;
+    Array.prototype.forEach.call(palette.list.querySelectorAll('li'), function (li, i) {
+      var btn = li.querySelector('button');
+      if (!btn) return;
+      btn.setAttribute('aria-selected', i === palette.cursor ? 'true' : 'false');
+      if (i === palette.cursor) btn.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function onPaletteKey(ev) {
+    var n = palette.items.length;
+    if (ev.key === 'ArrowDown' && n) {
+      ev.preventDefault();
+      palette.cursor = (palette.cursor + 1) % n;
+      paintCursor();
+    } else if (ev.key === 'ArrowUp' && n) {
+      ev.preventDefault();
+      palette.cursor = (palette.cursor - 1 + n) % n;
+      paintCursor();
+    } else if (ev.key === 'Enter' && n) {
+      ev.preventDefault();
+      go(palette.items[palette.cursor].id);
+    } else if (ev.key === 'Escape') {
+      ev.preventDefault();
+      closePalette();
+    }
+  }
+
+  function go(id) {
+    closePalette();
+    if (state.route === id) { render(); return; }
+    location.hash = '#/' + id;
+  }
+
+  function renderPage(host, meta) {
+    if (!meta.page || typeof meta.page.render !== 'function') {
+      host.appendChild(ui.h.empty({
+        title: '页面模块未加载',
+        desc: '该页面的脚本尚未加载，请确认构建产物完整后刷新。'
+      }));
+      return;
+    }
+    try {
+      meta.page.render(host);
+    } catch (e) {
+      host.appendChild(ui.h.note('页面渲染时出现问题，已拦截以免影响其他功能。请刷新重试；若持续出现，请回报该页名称。', 'danger'));
+    }
+  }
+
+  var refs = {};
+
+  function render() {
+    var route = currentRoute();
+    var pages = refs.pages;
+    var meta = pages.filter(function (p) { return p.id === route; })[0];
+    if (!meta) {
+      var first = pages[0];
+      location.hash = '#/' + first.id;
+      return;
+    }
+    state.route = route;
+    Array.prototype.forEach.call(document.querySelectorAll('.nav-link'), function (a) {
+      if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+    document.title = (meta.title || '') + ' · 生活助手工具箱';
+    if (ui.life) ui.life.clear();
+    ui.h.clear(refs.main);
+    var page = el('div', { class: 'page' });
+    refs.main.appendChild(page);
+    renderPage(page, meta);
+    closeDrawer();
+    if (refs.main.scrollIntoView) root.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function closeDrawer() {
+    if (!refs.sidebar) return;
+    refs.sidebar.classList.remove('open');
+    if (refs.scrim) refs.scrim.hidden = true;
+  }
+
+  function toggleDrawer() {
+    if (!refs.sidebar) return;
+    var open = refs.sidebar.classList.toggle('open');
+    if (refs.scrim) refs.scrim.hidden = !open;
+  }
+
+  function mount() {
+    var host = document.getElementById('app');
+    if (!host) return;
+    var pages = getPages();
+    applyTheme(readTheme());
+    ui.h.clear(host);
+    var search = {};
+    var sidebar = el('aside', { class: 'sidebar', id: 'sht-sidebar' }, [
+      el('div', { class: 'brand' }, [
+        el('div', { class: 'brand-mark', text: '生', attrs: { 'aria-hidden': 'true' } }),
+        el('div', {}, [
+          el('div', { class: 'brand-name', text: '生活助手工具箱' }),
+          el('div', { class: 'brand-sub', text: '离线可用 · 零外部请求' })
+        ])
+      ]),
+      buildSidebar(pages),
+      el('div', { class: 'sidebar-foot' }, [
+        el('button', { type: 'button', class: 'theme-btn', id: 'sht-theme-btn', onClick: function () { cycleTheme(); } })
+      ])
+    ]);
+    var scrim = el('div', { class: 'scrim', hidden: true, onClick: closeDrawer });
+    var topbar = buildTopbar(pages, toggleDrawer, openPalette, search);
+    var main = el('main', { id: 'sht-main', attrs: { tabindex: '-1' } });
+    host.appendChild(el('div', { class: 'app' }, [sidebar, el('div', { class: 'main-col' }, [topbar.bar, main])]));
+    document.body.appendChild(scrim);
+    refs = { pages: pages, sidebar: sidebar, scrim: scrim, main: main, topbar: topbar };
+    paintThemeBtn();
+    sidebar.addEventListener('click', function (ev) {
+      var a = ev.target.closest ? ev.target.closest('a.nav-link') : null;
+      if (a) setTimeout(closeDrawer, 0);
+    });
+    document.addEventListener('keydown', function (ev) {
+      if ((ev.ctrlKey || ev.metaKey) && String(ev.key).toLowerCase() === 'k') {
+        ev.preventDefault();
+        if (state.paletteOpen) closePalette(); else openPalette(pages, '');
+      } else if (ev.key === 'Escape' && state.paletteOpen) {
+        closePalette();
+      }
+    });
+    root.addEventListener('hashchange', render);
+    render();
+  }
+
+  ui.shell = { mount: mount, toast: toast, groups: GROUPS, render: render };
+  ui.start = mount;
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
+  else mount();
+})(typeof globalThis !== 'undefined' ? globalThis : this);

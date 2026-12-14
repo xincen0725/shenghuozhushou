@@ -1,0 +1,122 @@
+{
+  "meta": {
+    "source": "示例数据",
+    "updatedAt": "2026-12-14",
+    "count": 14,
+    "note": "占位条目，仅用于界面与检索功能演示，不代表任何真实站点"
+  },
+  "items": [
+    {
+      "id": "s0001",
+      "name": "示例导航站",
+      "category": "导航",
+      "url": "https://example.invalid/nav/",
+      "tags": ["导航", "占位", "示例标签"],
+      "desc": "占位条目，用于演示站点类数据的展示与检索。"
+    },
+    {
+      "id": "s0002",
+      "name": "样例文档中心",
+      "category": "文档",
+      "url": "https://example.invalid/docs/",
+      "tags": ["文档", "手册", "占位"],
+      "desc": "占位条目，用于演示文档类站点数据。"
+    },
+    {
+      "id": "s0003",
+      "name": "示例素材库",
+      "category": "素材",
+      "url": "https://example.invalid/assets/",
+      "tags": ["素材", "图片", "占位"],
+      "desc": "占位条目，用于演示素材类站点数据。"
+    },
+    {
+      "id": "s0004",
+      "name": "样例工具集",
+      "category": "工具",
+      "url": "https://example.invalid/tools/",
+      "tags": ["工具", "在线", "占位"],
+      "desc": "占位条目，用于演示工具类站点数据。"
+    },
+    {
+      "id": "s0005",
+      "name": "示例社区论坛",
+      "category": "社区",
+      "url": "https://example.invalid/forum/",
+      "tags": ["社区", "讨论", "占位"],
+      "desc": "占位条目，用于演示社区类站点数据。"
+    },
+    {
+      "id": "s0006",
+      "name": "样例博客聚合",
+      "category": "阅读",
+      "url": "https://example.invalid/blog/",
+      "tags": ["阅读", "博客", "占位"],
+      "desc": "占位条目，用于演示阅读类站点数据。"
+    },
+    {
+      "id": "s0007",
+      "name": "示例图床服务",
+      "category": "工具",
+      "url": "https://example.invalid/image/",
+      "tags": ["图床", "上传", "占位"],
+      "desc": "占位条目，用于演示工具类数据的第二条目。"
+    },
+    {
+      "id": "s0008",
+      "name": "样例天气看板",
+      "category": "生活",
+      "url": "https://example.invalid/weather/",
+      "tags": ["天气", "看板", "占位"],
+      "desc": "占位条目，用于演示生活类站点数据。"
+    },
+    {
+      "id": "s0009",
+      "name": "示例换算工具",
+      "category": "工具",
+      "url": "https://example.invalid/convert/",
+      "tags": ["换算", "单位", "占位"],
+      "desc": "占位条目，用于演示工具类数据的第三条目。"
+    },
+    {
+      "id": "s0010",
+      "name": "样例法规查询",
+      "category": "查询",
+      "url": "https://example.invalid/law/",
+      "tags": ["查询", "法规", "占位"],
+      "desc": "占位条目，用于演示查询类站点数据。"
+    },
+    {
+      "id": "s0011",
+      "name": "示例表格模板",
+      "category": "文档",
+      "url": "https://example.invalid/sheet/",
+      "tags": ["模板", "表格", "占位"],
+      "desc": "占位条目，用于演示文档类数据的第二条目。"
+    },
+    {
+      "id": "s0012",
+      "name": "样例公开课",
+      "category": "学习",
+      "url": "https://example.invalid/course/",
+      "tags": ["课程", "学习", "占位"],
+      "desc": "占位条目，用于演示学习类站点数据。"
+    },
+    {
+      "id": "s0013",
+      "name": "示例订阅日历",
+      "category": "生活",
+      "url": "https://example.invalid/calendar/",
+      "tags": ["日历", "订阅", "占位"],
+      "desc": "占位条目，用于演示生活类数据的第二条目。"
+    },
+    {
+      "id": "s0014",
+      "name": "样例文件校验",
+      "category": "工具",
+      "url": "https://example.invalid/checksum/",
+      "tags": ["校验", "摘要", "占位"],
+      "desc": "占位条目，用于演示工具类数据的第四条目。"
+    }
+  ]
+}

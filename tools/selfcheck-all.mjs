@@ -1,0 +1,276 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+
+/* 词表与内联种子必须先注入，模拟浏览器里 build.mjs 的加载顺序 */
+const SHT = globalThis.SHT = globalThis.SHT || {};
+const wordlistMod = await import('../src/core/wordlist.js');
+SHT.wordlist = wordlistMod.default;
+SHT.inlineData = {
+  'yellow-biz': fs.readFileSync('data/yellow-biz.json', 'utf8'),
+  'yellow-site': fs.readFileSync('data/yellow-site.json', 'utf8')
+};
+
+const results = [];
+const ok = (name, cond, detail) =>
+  results.push({ name, pass: !!cond, detail: detail == null ? '' : String(detail).slice(0, 200) });
+const hex = (b) => Buffer.from(b).toString('hex');
+
+/* ---------- hash-core ---------- */
+const hc = (await import('../src/core/hash-core.js')).default;
+const algoMap = { md5: 'md5', sha1: 'sha1', sha224: 'sha224', sha256: 'sha256', sha384: 'sha384', sha512: 'sha512', ripemd160: 'ripemd160' };
+const cases = ['', 'a', 'abc', 'message digest', 'abcdefghijklmnopqrstuvwxyz', 'x'.repeat(55), 'x'.repeat(56), 'x'.repeat(64), '中文测试 utf8 ✓', 'a'.repeat(1000)];
+let hn = 0, hf = 0;
+for (const [k, na] of Object.entries(algoMap)) {
+  for (const t of cases) {
+    const mine = hex(hc[k](t));
+    const theirs = crypto.createHash(na).update(t, 'utf8').digest('hex');
+    if (mine === theirs) hn++; else { hf++; ok('hash-core ' + k, false, 'len=' + t.length); }
+  }
+}
+ok('hash-core 7 algo x 10 input', hf === 0, hn + '/' + (hn + hf));
+
+/* ---------- hash.js ---------- */
+const H = (await import('../src/core/hash.js')).default;
+let hn2 = 0, hf2 = 0;
+for (const a of ['md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512', 'ripemd160', 'sha3-256', 'sha3-512', 'blake2s']) {
+  const na = a === 'blake2s' ? 'blake2s256' : a;
+  for (const t of ['', 'abc', '中文 utf8 ✓', 'x'.repeat(300)]) {
+    const r = H.digest(t, a);
+    const exp = crypto.createHash(na).update(t, 'utf8').digest('hex');
+    if (r.ok && r.hex === exp) hn2++; else { hf2++; ok('hash ' + a, false, r.ok ? r.hex.slice(0, 16) : r.reason); }
+  }
+}
+ok('hash.js 10 algo x 4 input', hf2 === 0, hn2 + '/' + (hn2 + hf2));
+
+let hm = 0, hmf = 0;
+for (const a of ['md5', 'sha1', 'sha256', 'sha512']) {
+  for (const t of ['', 'abc', '中文']) {
+    for (const key of ['k', 'secret-key', 'x'.repeat(200)]) {
+      const r = H.hmac(t, key, a);
+      const exp = crypto.createHmac(a, key).update(t, 'utf8').digest('hex');
+      if (r.ok && r.hex === exp) hm++; else { hmf++; ok('hmac ' + a, false, r.ok ? 'mismatch' : r.reason); }
+    }
+  }
+}
+ok('hmac 4 algo x 3 input x 3 keylen', hmf === 0, hm + '/' + (hm + hmf));
+
+/* ---------- id.js ---------- */
+const I = (await import('../src/core/id.js')).default;
+let v4bad = 0;
+for (let i = 0; i < 300; i++) if (!I.uuidParse(I.v4()).ok) v4bad++;
+ok('v4 300 valid', v4bad === 0, 'bad=' + v4bad);
+ok('v3 dns example.com = RFC', I.v3('dns', 'example.com') === '9073926b-929f-31c2-abc9-fad77ae3e8eb', I.v3('dns', 'example.com'));
+ok('v5 dns www.example.com = RFC', I.v5('dns', 'www.example.com') === '2ed6657d-e927-568b-95e1-2665a8aea6a2', I.v5('dns', 'www.example.com'));
+const v7 = I.v7();
+ok('v7 timestamp near now', Math.abs(I.uuidParse(v7).timestampMs - Date.now()) < 5000, I.uuidParse(v7).timestampMs);
+const v7s = Array.from({ length: 100 }, () => I.v7());
+ok('v7 lexical monotonic', v7s.every((v, i) => i === 0 || v7s[i - 1] < v), '');
+ok('ulid len 26', I.ulid().length === 26, I.ulid());
+ok('nanoid default 21', I.nanoid().length === 21, I.nanoid());
+ok('objectId len 24', I.objectId().length === 24, I.objectId());
+
+/* ---------- crypt.js ---------- */
+const C = (await import('../src/core/crypt.js')).default;
+const totpSecret = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+let totpOk = 0;
+for (const [t, exp] of [[59, '94287082'], [1111111109, '07081804'], [1234567890, '89005924'], [2000000000, '69279037']]) {
+  const r = C.totp(totpSecret, { digits: 8, period: 30, algo: 'SHA-1', t: t * 1000 });
+  if (r.ok && r.code === exp) totpOk++;
+}
+ok('TOTP RFC6238 4 vectors', totpOk === 4, totpOk + '/4');
+
+const pb = await C.pbkdf2('password', 'salt', 1, 'SHA-256', 256);
+ok('PBKDF2-HMAC-SHA256 RFC6070-style vector', pb.ok && pb.hex === '120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b', pb.ok ? pb.hex.slice(0, 24) : pb.reason);
+
+const pb2 = await C.pbkdf2('password', 'salt', 4096, 'SHA-256', 256);
+const pb2exp = crypto.pbkdf2Sync('password', 'salt', 4096, 32, 'sha256').toString('hex');
+ok('PBKDF2 4096 iter vs node', pb2.ok && pb2.hex === pb2exp, pb2.ok ? pb2.hex.slice(0, 16) : pb2.reason);
+
+const aesEnc = await C.aesGcmEncrypt('hello 世界', 'pass123');
+const aesDec = aesEnc.ok ? await C.aesGcmDecrypt(aesEnc.payload, 'pass123') : { ok: false, reason: 'enc-failed' };
+ok('AES-GCM roundtrip', aesEnc.ok && aesDec.ok && aesDec.text === 'hello 世界', aesDec.ok ? aesDec.text : aesDec.reason);
+const aesBad = aesEnc.ok ? await C.aesGcmDecrypt(aesEnc.payload, 'wrongpass') : { ok: false };
+ok('AES-GCM wrong pass fails', aesBad.ok === false, aesBad.reason || '');
+
+const rsa = await C.rsaGenerate({ bits: 2048 });
+if (rsa.ok) {
+  const sig = await C.rsaSign('abc', rsa.privatePem);
+  const ver = sig.ok ? await C.rsaVerify('abc', sig.sigBase64, rsa.publicPem) : { ok: false };
+  const bad = sig.ok ? await C.rsaVerify('abd', sig.sigBase64, rsa.publicPem) : { ok: false };
+  ok('RSA sign/verify roundtrip', ver.ok && ver.valid === true, JSON.stringify(ver).slice(0, 140));
+  ok('RSA rejects tampered', bad.ok === true && bad.valid === false, JSON.stringify(bad).slice(0, 140));
+  ok('RSA PEM headers', /BEGIN PUBLIC KEY/.test(rsa.publicPem) && /BEGIN PRIVATE KEY/.test(rsa.privatePem), '');
+} else {
+  ok('RSA generate', false, rsa.reason);
+}
+
+const bc = await C.bcryptHash('abc', 10);
+if (bc.ok && bc.hash) {
+  const bv = await C.bcryptVerify('abc', bc.hash);
+  const bv2 = await C.bcryptVerify('abd', bc.hash);
+  ok('bcrypt roundtrip', bv.ok && bv.match === true, String(bc.hash).slice(0, 20));
+  ok('bcrypt rejects wrong', bv2.ok === true && bv2.match === false, '');
+  ok('bcrypt format $2b$', String(bc.hash).startsWith('$2b$'), String(bc.hash).slice(0, 7));
+} else {
+  ok('bcrypt hash', false, bc && bc.reason);
+}
+
+/* ---------- codec.js ---------- */
+const K = (await import('../src/core/codec.js')).default;
+const rtc = (label, enc, dec, input) => {
+  const e = enc(input);
+  const d = e && e.ok ? dec(e.text) : null;
+  ok(label, e && e.ok && d && d.ok && d.text === input, JSON.stringify({ e: e && (e.text || e.reason), d: d && (d.text || d.reason) }).slice(0, 160));
+};
+rtc('codec base64 roundtrip', (s) => K.b64Encode(s), (s) => K.b64Decode(s), 'hello 世界 ✓');
+rtc('codec base64url roundtrip', (s) => K.b64UrlEncode(s), (s) => K.b64UrlDecode(s), 'a+b/c 中文');
+rtc('codec base32 roundtrip', (s) => K.base32Encode(s), (s) => K.base32Decode(s), 'abc中文');
+rtc('codec base58 roundtrip', (s) => K.base58Encode(s), (s) => K.base58Decode(s), 'hello world 中文');
+rtc('codec hex roundtrip', (s) => K.hexEncode(s), (s) => K.hexDecode(s), 'abc中文');
+rtc('codec url roundtrip', (s) => K.urlEncode(s), (s) => K.urlDecode(s), 'a b&c=d/中');
+rtc('codec html roundtrip', (s) => K.htmlEncode(s), (s) => K.htmlDecode(s), '<b>&"中"</b>');
+rtc('codec unicode roundtrip', (s) => K.unicodeEscape(s, { style: 'js' }), (s) => K.unicodeUnescape(s), 'ab中文');
+
+const jw = K.jwtSign({ sub: 'u1', exp: Math.floor(Date.now() / 1000) + 600 }, 'secret', 'HS256');
+const jd = jw.ok ? K.jwtDecode(jw.token) : null;
+ok('codec jwt sign+decode', jw.ok && jd && jd.ok && jd.payload && jd.payload.sub === 'u1' && jd.expired === false, JSON.stringify({ ok: jw.ok, exp: jd && jd.expired }).slice(0, 120));
+const jexp = K.jwtSign({ sub: 'u2', exp: 1000000000 }, 'secret', 'HS256');
+const jd2 = jexp.ok ? K.jwtDecode(jexp.token) : null;
+ok('codec jwt expired detect', jd2 && jd2.ok && jd2.expired === true, String(jd2 && jd2.expired));
+
+const yaml = K.jsonToYaml({ a: 1, b: ['x', 'y'], c: { d: true }, e: null });
+ok('codec jsonToYaml', yaml.ok && /^a: 1$/m.test(yaml.text) && /- x/.test(yaml.text) && /e: null/.test(yaml.text), (yaml.text || yaml.reason || '').slice(0, 140).replace(/\n/g, '\\n'));
+
+const rx = K.regexTest('(\\d+)', 'g', 'a1b22c333');
+ok('codec regexTest match', rx.ok && rx.matches.length === 3, rx.ok ? rx.matches.length : rx.reason);
+ok('codec regexTest invalid pattern', K.regexTest('([', 'g', 'x').ok === false, K.regexTest('([', 'g', 'x').reason);
+ok('codec regexTest risky guarded', K.regexTest('(a+)+$', 'g', 'aaaa').ok === false, K.regexTest('(a+)+$', 'g', 'aaaa').reason);
+
+const df = K.textDiff('a\nb\nc', 'a\nx\nc');
+ok('codec textDiff types', df.ok && df.lines.some((l) => l.type === 'del') && df.lines.some((l) => l.type === 'add'), df.ok ? df.lines.length + ' lines' : df.reason);
+
+/* ---------- password.js ---------- */
+const P = (await import('../src/core/password.js')).default;
+ok('password exports', ['generate', 'batch', 'passphrase', 'strength', 'generateMask', 'mutateRule', 'checkPwned', 'pin', 'recoveryCode'].every((k) => typeof P[k] === 'function' || k === 'batch'), Object.keys(P).join(','));
+ok('password CHARSETS shape', P.CHARSETS && typeof P.CHARSETS.upper === 'string' && typeof P.CHARSETS.symbolsSafe === 'string', Object.keys(P.CHARSETS || {}).join(','));
+ok('password too-short len7', P.generate({ length: 7 }).ok === false, P.generate({ length: 7 }).reason);
+ok('password len8 ok', P.generate({ length: 8 }).ok === true, '');
+ok('password no-charset', P.generate({ length: 12, upper: false, lower: false, digits: false, symbols: false }).ok === false, '');
+
+const gen = P.generate({ length: 16 });
+ok('password entropy formula', gen.ok && Math.abs(gen.entropy - 16 * Math.log2(gen.charsetSize)) < 0.02, gen.ok ? gen.entropy : gen.reason);
+ok('password has each class', gen.ok && /[A-Z]/.test(gen.value) && /[a-z]/.test(gen.value) && /\d/.test(gen.value) && /[^A-Za-z0-9]/.test(gen.value), gen.ok ? gen.value : gen.reason);
+const amb = P.generate({ length: 40, excludeAmbiguous: true });
+ok('password excludeAmbiguous', amb.ok && !/[0O1lI|`]/.test(amb.value), amb.ok ? amb.value : amb.reason);
+
+const pp = P.passphrase({ words: 5 });
+ok('password passphrase 5 words', pp.ok && pp.value.split('-').length === 5, pp.ok ? pp.value : pp.reason);
+ok('passphrase entropy ~55bit', pp.ok && pp.entropy > 50 && pp.entropy < 60, pp.ok ? pp.entropy : pp.reason);
+
+const pin = P.pin(6);
+ok('password pin 6 digits', pin.ok && /^\d{6}$/.test(pin.value), pin.ok ? pin.value : pin.reason);
+const rc = P.recoveryCode(4, 4);
+ok('password recoveryCode format', rc.ok && /^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(rc.value), rc.ok ? rc.value : rc.reason);
+
+const st = P.strength('123456');
+ok('strength weak pw scores low', st.score <= 1, 'score=' + st.score);
+const st2 = P.strength('Xk9#mQ2$vL7@pR4');
+ok('strength strong pw scores high', st2.score >= 3, 'score=' + st2.score);
+
+const mk = P.generateMask('?l?l?d?d');
+ok('generateMask ?l?l?d?d total 67600', mk.ok && mk.total === 67600, mk.ok ? mk.total : mk.reason);
+const mk2 = P.generateMask('?d?d?d?d?d?d?d?d?d');
+ok('generateMask huge total not expanded', mk2.ok && mk2.total === 1e8 && (mk2.list || []).length === 0, mk2.ok ? mk2.total : mk2.reason);
+
+const mut = P.mutateRule('Pass', ['l', 'u', 'c', 'C', 'r', 'd', 's']);
+ok('mutateRule 7 rules', mut && mut.length === 7, JSON.stringify(mut));
+
+const cp = P.checkPwned('123456', ['password', '123456', 'qwerty']);
+ok('checkPwned hit', cp.hit === true, JSON.stringify(cp));
+ok('checkPwned miss', P.checkPwned('Zx9!unlikely', ['password', '123456']).hit === false, '');
+
+const freq = Object.create(null);
+for (let i = 0; i < 5000; i++) {
+  const r = P.generate({ length: 8, upper: false, lower: false, digits: true, symbols: false });
+  if (!r.ok) continue;
+  for (const ch of r.value) freq[ch] = (freq[ch] || 0) + 1;
+}
+const dvals = [...Array(10).keys()].map((i) => freq[i] || 0);
+const dtot = dvals.reduce((a, b) => a + b, 0);
+const dexp = dtot / 10;
+const dchi = dvals.reduce((s, v) => s + Math.pow(v - dexp, 2) / dexp, 0);
+ok('password sampling chi2 digits-only (df=9, crit 27.88)', dchi < 27.88, 'chi2=' + dchi.toFixed(2) + ' n=' + dtot);
+
+/* ---------- names / random / netcalc / lookup ---------- */
+const N = (await import('../src/core/names.js')).default;
+const zh = N.nameZh({ count: 100, withPinyin: true });
+ok('nameZh 100 with pinyin', zh.ok && zh.list.length === 100 && zh.list.every((x) => x.pinyin && x.pinyin.trim()), zh.ok ? 'ok' : zh.reason);
+ok('nameEn 50', N.nameEn({ count: 50 }).list.length === 50, '');
+const pz = N.pinyinOf('张');
+ok('pinyinOf 张', typeof pz === 'string' && /zhang/i.test(pz), pz);
+
+const R = (await import('../src/core/random.js')).default;
+let idOk = 0;
+for (let i = 0; i < 100; i++) { const v = R.idCard(); if (v.ok && R.idCardParse(v.value).valid) idOk++; }
+ok('idCard 100 self-valid', idOk === 100, idOk + '/100');
+let usccOk = 0;
+for (let i = 0; i < 100; i++) { const v = R.uscc(); if (v.ok && v.valid) usccOk++; }
+ok('uscc 100 self-valid', usccOk === 100, usccOk + '/100');
+let luhnOk = 0;
+for (let i = 0; i < 100; i++) { const v = R.cardNumber(); if (v.ok && R.luhnCheck(v.value)) luhnOk++; }
+ok('cardNumber 100 luhn', luhnOk === 100, luhnOk + '/100');
+ok('macAddress format', /^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(R.macAddress().value), R.macAddress().value);
+
+const NC = (await import('../src/core/netcalc.js')).default;
+ok('subnets /24->/26 =4', NC.subnets('192.168.1.0/24', 26).list.length === 4, '');
+ok('rangeToCidrs 1-6', JSON.stringify(NC.rangeToCidrs('10.0.0.1', '10.0.0.6').list) === JSON.stringify(['10.0.0.1/32', '10.0.0.2/31', '10.0.0.4/31', '10.0.0.6/32']), JSON.stringify(NC.rangeToCidrs('10.0.0.1', '10.0.0.6').list));
+ok('ipInCidr true', NC.ipInCidr('192.168.1.5', '192.168.1.0/24').inside === true, '');
+ok('ipInCidr false', NC.ipInCidr('192.168.2.5', '192.168.1.0/24').inside === false, '');
+const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const uap = NC.parseUa(ua);
+ok('parseUa Chrome/Windows', uap.browser === 'Chrome' && uap.os === 'Windows', JSON.stringify(uap).slice(0, 120));
+ok('ipv6Normalize lowercase', NC.ipv6Normalize('2001:DB8:0:0:0:0:0:1') === '2001:db8::1', NC.ipv6Normalize('2001:DB8:0:0:0:0:0:1'));
+
+const L = (await import('../src/core/lookup.js')).default;
+ok('lookup httpStatus 200', L.httpStatus(200).ok === true, '');
+ok('lookup mimeOf json', L.mimeOf('json').mime === 'application/json', '');
+ok('lookup portInfo 443', L.portInfo(443).service === 'https', '');
+ok('lookup plateRegion 京A', L.plateRegion('京A12345').province === '北京市', '');
+ok('lookup dnsType A', L.dnsType('A').ok === true, '');
+ok('lookup areaCode 010', (L.areaCode('010').list || []).length > 0, '');
+
+/* ---------- 数据层空库 ---------- */
+const IP = (await import('../src/core/ipdb.js')).default;
+const ipr = await IP.lookup('8.8.8.8');
+ok('ipdb empty db-missing', ipr.ok === false && ipr.reason === 'db-missing', JSON.stringify(ipr));
+const PH = (await import('../src/core/phoneloc.js')).default;
+const phr = await PH.lookup('13800138000');
+ok('phoneloc empty db-missing', phr.ok === false && phr.reason === 'db-missing', JSON.stringify(phr));
+ok('phoneloc NOTE text', PH.NOTE === '携号转网后归属可能已变更', PH.NOTE);
+ok('phoneloc TYPES enum', JSON.stringify(PH.TYPES) === JSON.stringify(['mobile', 'virtual', 'iot', 'landline', 'unknown']), JSON.stringify(PH.TYPES));
+
+const Y = (await import('../src/core/yellow.js')).default;
+const yb = await Y.search('biz', { q: '示例', page: 1, size: 5 });
+ok('yellow biz seed search', yb.ok && yb.total > 0, yb.ok ? 'total=' + yb.total : yb.reason);
+ok('yellow biz meta 示例数据', (Y.meta('biz') || {}).source === '示例数据', JSON.stringify(Y.meta('biz')).slice(0, 100));
+const ys = await Y.search('site', { q: '工具' });
+ok('yellow site seed search', ys.ok && ys.total > 0, ys.ok ? 'total=' + ys.total : ys.reason);
+const yc = await Y.categories('biz');
+ok('yellow categories', yc.ok && yc.list.length > 5, yc.ok ? yc.list.length : yc.reason);
+
+/* ---------- dataio ---------- */
+const IO = (await import('../src/core/dataio.js')).default;
+await IO.save('k1', { a: 1 });
+ok('dataio save/get', JSON.stringify(await IO.get('k1')) === '{"a":1}', JSON.stringify(await IO.get('k1')));
+await IO.save('secret1', { password: 'plain', nested: { apiToken: 'tk', keep: 'ok' } });
+const ex = await IO.exportAll();
+ok('dataio exportAll scrubs secrets', ex.ok && !String(ex.json).includes('plain') && !String(ex.json).includes('"tk"') && String(ex.json).includes('keep'), String(ex.json).slice(0, 160));
+await IO.clearAll();
+ok('dataio clearAll', (await IO.list()).length === 0, '');
+
+/* ---------- summary ---------- */
+const pass = results.filter((r) => r.pass).length;
+const fail = results.length - pass;
+for (const r of results.filter((x) => !x.pass)) console.log('FAIL  ' + r.name + '   ' + r.detail);
+console.log('\nPASS=' + pass + '  FAIL=' + fail + '  TOTAL=' + results.length);
+if (fail) process.exitCode = 1;

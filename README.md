@@ -1,0 +1,213 @@
+# 生活助手工具箱
+
+离线可用的生成与查询工具箱。生成 UUID、Hash、强密码、随机姓名与测试数据，查询 IP 归属、手机号归属和黄页，全部在本机完成，不联网、不埋点、不上传。
+
+## 特性
+
+- **零网络请求**：没有 CDN、没有外部字体、没有统计脚本。断网可用。
+- **单文件交付**：`dist/index.html` 双击即开，可拷到 U 盘、内网机器、离线环境。
+- **纯本地算法**：MD5、SHA-1/224/256/384/512、SHA-3、RIPEMD-160、CRC32、BLAKE2s、HMAC、PBKDF2、bcrypt、AES-GCM、RSA、TOTP 全部自带实现，不依赖任何库。
+- **数据可核查**：IP 与手机号归属必须导入真实数据文件后才有结果；库内没有记录时明确显示“库内无记录”，不做任何推测填充。
+
+## 快速开始
+
+### 直接用
+
+双击 `dist/index.html`。所有功能立即可用，无需安装、无需服务器。
+
+### 从源码构建
+
+```bash
+node build.mjs
+```
+
+产物写入 `dist/index.html`，同时生成 `dist/manifest.json`（每个内联文件的 SHA-256）。构建过程只用 Node 内置模块，无需 `npm install`。
+
+### 命令行
+
+```bash
+node cli.js help
+node cli.js uuid v4 --count 5
+node cli.js hash sha256 --text abc
+node cli.js password --length 20 --count 3
+node cli.js name zh --count 5
+```
+
+## 功能
+
+### 生成
+
+| 页面 | 内容 |
+|---|---|
+| UUID 生成 | v1 / v3 / v4 / v5 / v7，ULID、NanoID、ObjectId，批量 1–1000，格式选项 |
+| 哈希摘要 | 11 种算法、HMAC、文件哈希、批量按行哈希、哈希算法识别 |
+| 密码生成 | 长度 8–128、四类字符集、自定义符号、排除易混淆、熵值与强度、口令短语、PIN、恢复码、掩码生成、规则变形、弱口令比对 |
+| 英文姓名 | 名+姓、中间名、性别筛选、三种风格（人名 / 账号 / 用户名）、批量导出 |
+| 中文姓名 | 单双姓、两字三字、固定中间字、避讳字、性别筛选、拼音输出 |
+| 模拟数据 | 身份证、银行卡、统一社会信用代码、MAC + 厂商、IP、端口、UA、邮箱、公司名、地址 |
+
+### 查询
+
+| 页面 | 内容 |
+|---|---|
+| IP 归属查询 | 单条与批量查询、CIDR 计算、号段反查；需导入离线库 |
+| 手机号归属 | 单条与批量、省市区、运营商、区号、号码类型；需导入离线库 |
+| 本地黄页 | 商家名录与站点导航双视图、分类检索、导入导出 |
+| 速查表 | HTTP 状态码、MIME 类型、端口、DNS 记录类型、车牌归属、区号、快递承运商 |
+
+### 编码与加密
+
+| 页面 | 内容 |
+|---|---|
+| 编码转换 | Base64 / Base64URL / Base32 / Base58 / Hex、URL、HTML 实体、Unicode 转义、JWT 解析与签发、JSON 格式化与转 YAML、正则测试、文本 Diff、繁简转换、汉字转拼音 |
+| 加密工具 | AES-GCM 加解密、RSA 密钥对与签验、TOTP 两步验证码、二维码生成 |
+| 网段计算 | CIDR 解析、子网拆分、范围转 CIDR、CIDR 聚合、归属判断、IPv6 规范化、UA 解析 |
+| 数据管理 | 各数据源状态、导入导出、清空、运行环境自检 |
+
+## 数据文件
+
+IP 归属库与手机号号段库**不内置**，需自行准备并导入。
+
+**为什么不做内置**：归属数据有时效性和来源归属问题。与其内置一份无法说清来源和日期的数据，不如把导入通道做扎实，让每个人用自己信任的数据源。库没导入时界面就显示“库内无记录”，不会给出错误答案。
+
+黄页页面内置了少量示例数据，界面上明确标注“示例数据”，仅供了解数据格式与检索效果。
+
+### 通用要求
+
+- 必须有真实来源：`meta.source` 写明数据源名称与口径，`meta.updatedAt` 写明数据日期（`YYYY-MM-DD`）。
+- 数据文件缺失时一律返回“库内无记录”，不猜测归属。
+- 编码 UTF-8，BOM 会自动忽略。
+
+### ipv4.json
+
+```json
+{
+  "meta": { "source": "数据源名称", "updatedAt": "2026-01-01", "count": 1 },
+  "ranges": [
+    { "s": 16777216, "e": 16777471, "cc": "CN", "prov": "省", "city": "市", "isp": "运营商" }
+  ]
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `ranges[].s` | number | 段起始地址的无符号 32 位整数，闭区间 |
+| `ranges[].e` | number | 段结束地址的无符号 32 位整数，闭区间 |
+| `ranges[].cc` | string | 国家/地区二字码，可空 |
+| `ranges[].prov` | string | 省级归属，可空 |
+| `ranges[].city` | string | 市级归属，可空 |
+| `ranges[].isp` | string | 运营商/机构，可空 |
+
+匹配方式：按 `s` 升序排序后二分查找定位最后一条 `s <= ip` 的记录，再判断 `ip <= e`。记录之间允许存在空隙，落在空隙内返回未命中。
+
+导入通道三种：契约 JSON；CSV（表头 `s,e,cc,prov,city,isp`，前两列写点分十进制 IP，`e` 留空表示单 IP）；二进制段库（变长记录格式，依赖运行环境的 GBK 解码能力，不支持时返回明确错误，改用前两种通道）。
+
+### phone.json
+
+```json
+{
+  "meta": { "source": "数据源名称", "updatedAt": "2026-01-01", "count": 1 },
+  "segs": [
+    { "seg": "1380013", "prov": "省", "city": "市", "carrier": "运营商", "areaCode": "010", "type": "mobile" }
+  ]
+}
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `segs[].seg` | string | 号段前缀，3–7 位数字 |
+| `segs[].prov` / `city` / `carrier` / `areaCode` | string | 归属与运营商信息 |
+| `segs[].type` | string | 枚举：`mobile` `virtual` `iot` `landline` `unknown` |
+
+匹配方式：取号码前 7 位查找，未命中依次回退到 6、5、4、3 位。类型不在枚举内的记录按 `unknown` 处理，不会被丢弃。
+
+**携号转网口径**：查询结果只表示号段原始归属，每条结果固定附带“携号转网后归属可能已变更”。
+
+### 黄页数据
+
+`yellow-biz.json`（企业名录）与 `yellow-site.json`（站点导航）的 `meta.source` 固定写“示例数据”，条目全部为占位名（“示例…”“样例…”）与保留域名，仅用于验证渲染、筛选与检索逻辑，不代表任何真实主体。
+
+CSV 导入表头：企业名录 `name,category,city,phone,address,tags,desc`；站点导航 `name,category,url,tags,desc`。支持 BOM、双引号包裹、字段内双引号转义与逗号；坏行只记入错误列表，不中断后续行。
+
+### 生成数据文件
+
+```bash
+node tools/gen-data.mjs --ip 源文件.csv --source "数据源名称" --date 2026-01-01
+node tools/gen-data.mjs --phone 源文件.csv --source "数据源名称" --date 2026-01-01
+```
+
+## 目录结构
+
+```
+├─ index.html            页面骨架
+├─ assets/app.css        样式与主题
+├─ src/
+│  ├─ boot.js            浏览器启动入口
+│  ├─ core/              纯计算模块，无 DOM 依赖
+│  │   ├─ hash-core.js      MD5 / SHA 家族 / RIPEMD-160 / CRC32
+│  │   ├─ keccak.js         SHA-3 (FIPS 202)
+│  │   ├─ blake2s.js        BLAKE2s (RFC 7693)
+│  │   ├─ hash.js           摘要门面、HMAC、文件哈希、算法识别
+│  │   ├─ id.js             UUID 各版本、ULID、NanoID、ObjectId
+│  │   ├─ crypt.js          PBKDF2、bcrypt、AES-GCM、RSA、TOTP
+│  │   ├─ codec.js          各类编解码、JWT、JSON/YAML、正则、Diff
+│  │   ├─ password.js       密码生成与强度评估
+│  │   ├─ wordlist.js       口令短语词表（2048 词）
+│  │   ├─ names.js          中英文姓名生成
+│  │   ├─ names-data.js     姓氏与名用字表
+│  │   ├─ hanconv-data.js   繁简对照表
+│  │   ├─ random.js         测试数据生成与校验位算法
+│  │   ├─ random-data.js    OUI、行政区划等基础表
+│  │   ├─ netcalc.js        CIDR 运算与 UA 解析
+│  │   ├─ lookup.js         速查表查询
+│  │   ├─ lookup-data.js    速查表数据
+│  │   ├─ ipdb.js           IP 归属库解析与查询
+│  │   ├─ phoneloc.js       手机号号段解析与查询
+│  │   ├─ yellow.js         黄页双模型检索
+│  │   └─ dataio.js         本地存储与脱敏导出
+│  └─ ui/                界面层
+│     ├─ shell.js           路由、侧栏、命令面板、主题
+│     ├─ components/        表格、表单控件、二维码等
+│     └─ pages/             14 个工具页
+├─ data/                 数据文件与格式说明
+├─ tools/                自检与验证脚本
+└─ build.mjs             单文件打包器
+```
+
+## 设计原则
+
+**计算与界面分离。** `src/core/` 全是纯函数，不碰 DOM、不读 localStorage，可以直接 `require` 在 Node 里跑，也可以被 CLI 复用。界面层只负责取值、调用、渲染。
+
+**构建即拼接。** `build.mjs` 按手工维护的顺序把每个模块内联进一个 `<script>`。`file://` 协议下外链 ES Module 会被 CORS 拦截，所以单文件产物必须内联。源码用 IIFE 包装挂到 `window.SHT`，同时保留 `module.exports` 让 Node 能直接 require 同一份文件。
+
+**数据缺失就说缺失。** 任何归属类查询在数据源缺失时返回明确的“库内无记录”，不猜测、不用随机值填充。这是这个工具的立身之本。
+
+**导出脱敏。** 本地存储导出时会递归剔除键名匹配 `pass`、`secret`、`token`、`key`、`salt`、`iv`、`credential`、`private`、`signature`、`pwd`、`pin`、`seed`、`otp` 的字段。
+
+## 自检
+
+```bash
+node tools/selfcheck-all.mjs        # 核心模块功能与标准向量
+node tools/route-check.mjs          # 14 个页面在 Chrome 里的渲染
+node tools/inspect-dist.mjs         # 产物是否含外链 / ESM / eval
+```
+
+哈希实现全部对照 Node 的 `crypto` 模块逐字节验证：7 种算法 × 10 组输入（含空串、55/56/64 字节块边界、中文长串、1000 字节）、SHA-3 与 BLAKE2s 对照标准输出、HMAC 覆盖 6 种密钥长度。TOTP 命中 RFC 6238 附录 B 的标准向量，PBKDF2 命中标准向量，UUID v3/v5 命中 RFC 4122 附录的标准值。
+
+## 浏览器要求
+
+Chrome / Edge 90+、Firefox 90+、Safari 15+。AES-GCM 与 RSA 依赖 WebCrypto；不具备时对应功能会明确提示不可用，其余功能不受影响。
+
+命令行需要 Node 18+（使用 Node 24 开发验证）。
+
+## 已知边界
+
+- 手机号归属只表示**号段原归属**，携号转网后实际运营商可能已变更，结果中固定附带此提示。
+- 黄页内置数据是示例数据，用于演示格式与检索，不代表真实机构。
+- 二进制 IP 库导入依赖运行环境的 GBK 解码能力；不支持时请改用 CSV 或 JSON 通道。
+- 中文姓名生成基于常用字表组合，不构成任何命理判断。
+- 密码强度是本地启发式评分，估算的破解耗时按固定猜测速率计算，仅作量级参考。
+
+## 许可
+
+本仓库代码可自由使用与修改。第三方数据文件（IP 库、号段库）的使用请遵守其各自的授权条款。
