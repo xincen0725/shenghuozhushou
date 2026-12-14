@@ -190,7 +190,11 @@ node tools/gen-data.mjs --phone 源文件.csv --source "数据源名称" --date 
 node tools/selfcheck-all.mjs        # 核心模块功能与标准向量
 node tools/route-check.mjs          # 14 个页面在 Chrome 里的渲染
 node tools/inspect-dist.mjs         # 产物是否含外链 / ESM / eval
+node tools/e2e.mjs                  # 全部页面、按钮、标签页的端到端点击测试
+node tools/verify-func.mjs          # 端到端契约：空库不造假、分页、分类计数、ID 格式
 ```
+
+端到端测试通过 CDP 驱动 headless Chrome，逐页点击侧栏导航、全部标签页与每个按钮，断言输出内容：UUID 六个版本格式、哈希标准向量、密码六种生成器、AES 往返、TOTP 六位码、RSA 签名验签、二维码 SVG、CIDR 计算与 IPv6 压缩、编码 13 个面板、速查 7 个面板。共 147 项断言，同时收集页面运行时异常，任一失败即退出码 1。需要本机装有 Chrome，或设 `CHROME_PATH` 指定路径。
 
 哈希实现全部对照 Node 的 `crypto` 模块逐字节验证：7 种算法 × 10 组输入（含空串、55/56/64 字节块边界、中文长串、1000 字节）、SHA-3 与 BLAKE2s 对照标准输出、HMAC 覆盖 6 种密钥长度。TOTP 命中 RFC 6238 附录 B 的标准向量，PBKDF2 命中标准向量，UUID v3/v5 命中 RFC 4122 附录的标准值。
 

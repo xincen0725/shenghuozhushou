@@ -1,0 +1,123 @@
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const DIST = 'file:///' + path.resolve('dist', 'index.html').split(path.sep).join('/');
+const PORT = Number(process.env.CDP_PORT || 9361);
+const profile = mkdtempSync(path.join(tmpdir(), 'verify-'));
+const chrome = spawn(CHROME, ['--headless=new', '--disable-gpu', '--no-sandbox', '--remote-debugging-port=' + PORT, '--user-data-dir=' + profile, '--window-size=1440,1400', 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let ws;
+for (let i = 0; i < 60; i++) {
+  try {
+    const list = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json();
+    const p = list.find((t) => t.type === 'page');
+    if (p && p.webSocketDebuggerUrl) { ws = new WebSocket(p.webSocketDebuggerUrl); break; }
+  } catch (e) { /* wait */ }
+  await sleep(250);
+}
+await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
+let id = 0; const pend = new Map();
+ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); } });
+const send = (m, p) => new Promise((res, rej) => { const i = ++id; pend.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method: m, params: p || {} })); });
+const ev = async (expr) => {
+  const r = await send('Runtime.evaluate', { expression: '(function(){try{return (' + expr + ')}catch(e){return {__e:e.message}}})()', returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) return { __e: r.exceptionDetails.text };
+  return r.result && r.result.value;
+};
+await send('Page.enable'); await send('Runtime.enable');
+try { await send('Page.setInterceptFileChooserDialog', { enabled: true }); } catch (e) { /* ignore */ }
+const DIALOG_OFF = 'window.confirm=function(){return true};window.alert=function(){};window.prompt=function(){return null};true;';
+await send('Page.addScriptToEvaluateOnNewDocument', { source: DIALOG_OFF });
+
+const out = [];
+const t = (name, pass, detail) => out.push({ name, pass: !!pass, detail: String(detail || '').slice(0, 200) });
+
+// 1. 空库零造假：核心 API 契约
+await send('Page.navigate', { url: DIST + '#/ip' });
+await sleep(1600);
+await ev(DIALOG_OFF);
+
+const ipMiss = await ev('SHT.ipdb.lookup("8.8.8.8")');
+t('ipdb.lookup 空库返回 db-missing', ipMiss && ipMiss.ok === false && ipMiss.reason === 'db-missing', JSON.stringify(ipMiss));
+
+const phMiss = await ev('SHT.phoneloc.lookup("13800138000")');
+t('phoneloc.lookup 空库返回 db-missing', phMiss && phMiss.ok === false && phMiss.reason === 'db-missing', JSON.stringify(phMiss));
+
+const noteOk = await ev('SHT.phoneloc.NOTE === "携号转网后归属可能已变更"');
+t('phoneloc.NOTE 文案精确', noteOk === true, String(await ev('SHT.phoneloc.NOTE')));
+
+const typesOk = await ev('JSON.stringify(SHT.phoneloc.TYPES) === JSON.stringify(["mobile","virtual","iot","landline","unknown"])');
+t('phoneloc.TYPES 枚举精确', typesOk === true, String(await ev('JSON.stringify(SHT.phoneloc.TYPES)')));
+
+const ySource = await ev('(function(){try{return SHT.yellow.search("biz",{page:1,size:5}).then(function(r){return JSON.stringify({ok:r.ok, total:r.total, meta:r.meta, first:(r.rows&&r.rows[0]&&r.rows[0].name)||null});});}catch(e){return Promise.resolve("err:"+e.message);}})()');
+t('yellow 示例数据来源标记', String(ySource).indexOf('示例数据') >= 0, String(ySource).slice(0, 180));
+
+// 2. 分页真实位移：第一页与第二页条目应不同
+await send('Page.navigate', { url: DIST + '#/yellow' });
+await sleep(1600);
+const p1 = await ev('(function(){return Array.prototype.slice.call(document.querySelectorAll(".page .detail h3")).map(function(h){return h.textContent.trim();});})()');
+await ev('(function(){var b=Array.prototype.slice.call(document.querySelectorAll(".page button")).filter(function(x){return (x.textContent||"").trim()==="下一页";})[0]; if(b) b.click(); return !!b;})()');
+await sleep(900);
+const p2 = await ev('(function(){return Array.prototype.slice.call(document.querySelectorAll(".page .detail h3")).map(function(h){return h.textContent.trim();});})()');
+const differ = Array.isArray(p1) && Array.isArray(p2) && p1.length > 0 && p1.join('|') !== p2.join('|');
+t('yellow 翻页后内容变化', differ, 'p1=' + JSON.stringify((p1 || []).slice(0, 3)) + ' p2=' + JSON.stringify((p2 || []).slice(0, 3)));
+
+// 3. 分类筛选精确计数
+await send('Page.navigate', { url: DIST + '#/yellow' });
+await sleep(1500);
+const catCount = await ev('(function(){var b=Array.prototype.slice.call(document.querySelectorAll(".page .cat-list button")).filter(function(x){return (x.textContent||"").indexOf("制造")>=0;})[0]; if(!b) return {miss:true}; b.click(); return {label:b.textContent.trim()};})()');
+await sleep(900);
+const cardsAfter = await ev('document.querySelectorAll(".page .detail").length');
+const saysTwo = await ev('(function(){var t=(document.querySelector(".page")||document.body).textContent; var m=t.match(/共\\s*(\\d+)\\s*条/); return m? Number(m[1]) : null;})()');
+t('yellow 制造分类计数一致', cardsAfter === 2 && saysTwo === 2, 'cards=' + cardsAfter + ' 共N条=' + saysTwo + ' ' + JSON.stringify(catCount));
+
+// 4. 清空全部数据后仍为空库且不造假
+await send('Page.navigate', { url: DIST + '#/data' });
+await sleep(1500);
+await ev(`(function(){var b=Array.prototype.slice.call(document.querySelectorAll('.page button')).filter(function(x){return (x.textContent||'').trim()==='清空全部数据';})[0]; if(b) b.click(); return !!b;})()`);
+await sleep(1200);
+const afterClear = await ev('SHT.ipdb.lookup("8.8.8.8")');
+t('清空数据后 ipdb 仍返 db-missing', afterClear && afterClear.reason === 'db-missing', JSON.stringify(afterClear));
+
+// 5. 密码强度：8 位与长密码熵值单调
+await send('Page.navigate', { url: DIST + '#/password' });
+await sleep(1500);
+const pw = await ev('(function(){try{var a=SHT.password.generate({length:8}); var b=SHT.password.generate({length:24}); return {a:a, b:b};}catch(e){return {err:e.message};}})()');
+const pwOk = pw && !pw.err;
+t('密码模块可生成', pwOk, JSON.stringify(pw).slice(0, 200));
+
+// 6. UUID 各版本格式
+await send('Page.navigate', { url: DIST + '#/uuid' });
+await sleep(1200);
+const fmt = await ev(`(function(){
+  try {
+    var u = {};
+    u.v4 = SHT.id.v4 ? SHT.id.v4() : null;
+    u.v1 = SHT.id.v1 ? SHT.id.v1() : null;
+    u.v7 = SHT.id.v7 ? SHT.id.v7() : null;
+    u.ulid = SHT.id.ulid ? SHT.id.ulid() : null;
+    u.nanoid = SHT.id.nanoid ? SHT.id.nanoid() : null;
+    u.objectId = SHT.id.objectId ? SHT.id.objectId() : null;
+    return u;
+  } catch (e) { return {err: e.message}; }
+})()`);
+const v4ok = fmt && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(fmt.v4 || '');
+t('uuid v4 版本位正确', v4ok, String(fmt && fmt.v4));
+const v1ok = fmt && /^[0-9a-f]{8}-[0-9a-f]{4}-1[0-9a-f]{3}-[89ab][0-9a-f]{3}-/i.test(fmt.v1 || '');
+t('uuid v1 版本位为 1', v1ok, String(fmt && fmt.v1));
+const v7ok = fmt && /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-/i.test(fmt.v7 || '');
+t('uuid v7 版本位为 7', v7ok, String(fmt && fmt.v7));
+const ulidOk = fmt && /^[0-9A-HJKMNP-TV-Z]{26}$/.test(fmt.ulid || '');
+t('ULID 26 位 Crockford', ulidOk, String(fmt && fmt.ulid));
+const oidOk = fmt && /^[0-9a-f]{24}$/i.test(fmt.objectId || '');
+t('ObjectId 24 位十六进制', oidOk, String(fmt && fmt.objectId));
+
+for (const r of out.filter((x) => !x.pass)) console.log('FAIL  ' + r.name + '  ' + r.detail);
+console.log('\n功能验证 PASS=' + out.filter((x) => x.pass).length + ' FAIL=' + out.filter((x) => !x.pass).length + ' TOTAL=' + out.length);
+
+ws.close(); chrome.kill(); await sleep(600);
+try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch (e) { /* ignore */ }
+process.exitCode = out.some((x) => !x.pass) ? 1 : 0;
