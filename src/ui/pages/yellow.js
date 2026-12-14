@@ -7,7 +7,7 @@
 
   function el(tag, props, kids) { return ui.h.el(tag, props, kids); }
 
-  var ST = { kind: 'biz', q: '', category: '', city: '', tag: '', page: 1, size: 12 };
+  var ST = { kind: 'biz', q: '', category: '', city: '', tag: '', page: 1, size: 5000, rowHeight: 118 };
   var META = { meta: null };
 
   function isSample(meta) {
@@ -96,7 +96,10 @@
       function search() {
         ui.h.clear(listSlot);
         if (!ui.h.callable('yellow.search')) { listSlot.appendChild(ui.h.note('黄页模块未加载', 'warn')); return; }
-        var q = { q: qIn.get().trim(), category: ST.category || '', city: cityIn.get().trim(), tag: tagIn.get().trim(), page: ST.page, size: ST.size };
+        var q = { q: qIn.get().trim(), category: ST.category || '', city: cityIn.get().trim(), tag: tagIn.get().trim() };
+        /* 一次性取满上限，交给虚拟滚动渲染，避免分页来回切换 */
+        q.page = 1;
+        q.size = ST.size;
         Promise.resolve(SHT.yellow.search(ST.kind, q)).then(function (res) {
           ui.h.clear(listSlot);
           var list = ui.h.okList(res);
@@ -109,27 +112,14 @@
             return;
           }
           var total = Number(res.total !== undefined ? res.total : list.length) || list.length;
-          listSlot.appendChild(el('p', { class: 'table-count', text: '共 ' + total + ' 条 · 第 ' + ST.page + ' 页' }));
-          list.forEach(function (item) { listSlot.appendChild(detailCard(item)); });
-          listSlot.appendChild(pager(total));
+          listSlot.appendChild(el('p', { class: 'table-count', text: '共 ' + total + ' 条' + (list.length < total ? ' · 当前显示前 ' + list.length + ' 条' : '') }));
+          var view = ui.comp.vlist({
+            estimate: ST.rowHeight,
+            renderRow: function (item) { return detailCard(item); }
+          });
+          listSlot.appendChild(view);
+          view.setItems(list);
         }, function () { listSlot.appendChild(ui.h.note(ui.reason('failed'), 'warn')); });
-      }
-
-      function pager(total) {
-        var pages = Math.max(1, Math.ceil(total / ST.size));
-        var box = el('div', { class: 'pager' }, [
-          ui.h.button('上一页', function () { bump(-1, pages); }, 'sm'),
-          el('span', { text: '第 ' + ST.page + ' / ' + pages + ' 页' }),
-          ui.h.button('下一页', function () { bump(1, pages); }, 'sm')
-        ]);
-        return box;
-      }
-
-      function bump(delta, pages) {
-        var next = Math.min(pages, Math.max(1, ST.page + delta));
-        if (next === ST.page) return;
-        ST.page = next;
-        search();
       }
 
       function detailCard(item) {

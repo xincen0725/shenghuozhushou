@@ -121,6 +121,13 @@
   }
 
   function inlineDoc(kind) {
+    var packed = root.SHT && root.SHT.inlinePacked;
+    if (packed) {
+      var blob = packed['yellow-' + kind] || packed['data/yellow-' + kind + '.json'];
+      if (typeof blob === 'string' && root.SHT.pack && typeof root.SHT.pack.unpack === 'function') {
+        try { return safeParse(root.SHT.pack.unpack(blob)); } catch (e) { return null; }
+      }
+    }
     var store = root.SHT && root.SHT.inlineData;
     if (!store) return null;
     var doc = store['yellow-' + kind] || store['data/yellow-' + kind + '.json'];
@@ -145,6 +152,10 @@
     var parsed = typeof doc === 'string' ? safeParse(doc) : doc;
     if (!parsed) return { ok: false, reason: 'invalid-json' };
     builtin[kind] = parsed;
+    /* store 可能已被 ensure 用旧 seed 填充，注册新数据后必须同步覆盖，
+       否则后续查询会继续读到旧数据。 */
+    var res = importDoc(kind, parsed);
+    if (!res.ok) return res;
     return { ok: true };
   }
 
@@ -310,7 +321,9 @@
       if (!items) return { ok: true, total: 0, page: 1, size: 20, rows: [], meta: null, loaded: false };
       var hit = items.filter(function (item) { return hits(item, kind, probe) && dictHits(item, kind, probe); });
       var page = Math.max(1, parseInt(q.page, 10) || 1);
-      var size = Math.min(200, Math.max(1, parseInt(q.size, 10) || 20));
+      /* 上限放宽到 20000：列表由虚拟滚动渲染，节点数与条目数无关。
+         早期上限 200 会让导入大库后第 200 条之后的条目无法访问。 */
+      var size = Math.min(20000, Math.max(1, parseInt(q.size, 10) || 20));
       var rows = hit.slice((page - 1) * size, page * size).map(function (item) {
         var copy = {};
         Object.keys(item).forEach(function (k) {

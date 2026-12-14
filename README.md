@@ -8,6 +8,7 @@
 - **单文件交付**：`dist/index.html` 双击即开，可拷到 U 盘、内网机器、离线环境。
 - **纯本地算法**：MD5、SHA-1/224/256/384/512、SHA-3、RIPEMD-160、CRC32、BLAKE2s、HMAC、PBKDF2、bcrypt、AES-GCM、RSA、TOTP 全部自带实现，不依赖任何库。
 - **数据可核查**：IP 与手机号归属必须导入真实数据文件后才有结果；库内没有记录时明确显示“库内无记录”，不做任何推测填充。
+- **国际方向**：249 个国家和地区的区号与货币、E.164 国际号码解析、76 个时区的世界时钟与跨时区换算，规则全部内置。
 
 ## 快速开始
 
@@ -52,6 +53,8 @@ node cli.js name zh --count 5
 |---|---|
 | IP 归属查询 | 单条与批量查询、CIDR 计算、号段反查；需导入离线库 |
 | 手机号归属 | 单条与批量、省市区、运营商、区号、号码类型；需导入离线库 |
+| 国际区号 | 249 个国家和地区的中英文名、ISO 双字/三字/数字码、国际区号、货币，E.164 国际号码解析 |
+| 时区换算 | 76 个常用时区的世界时钟、跨时区时刻换算、夏令时规则 |
 | 本地黄页 | 商家名录与站点导航双视图、分类检索、导入导出 |
 | 速查表 | HTTP 状态码、MIME 类型、端口、DNS 记录类型、车牌归属、区号、快递承运商 |
 
@@ -163,12 +166,15 @@ node tools/gen-data.mjs --phone 源文件.csv --source "数据源名称" --date 
 │  │   ├─ lookup-data.js    速查表数据
 │  │   ├─ ipdb.js           IP 归属库解析与查询
 │  │   ├─ phoneloc.js       手机号号段解析与查询
+│  │   ├─ world.js          国家地区表与 E.164 国际号码解析
+│  │   ├─ tz.js             时区偏移与夏令时规则
+│  │   ├─ inflate.js        raw deflate 解压与 Base64 解码
 │  │   ├─ yellow.js         黄页双模型检索
 │  │   └─ dataio.js         本地存储与脱敏导出
 │  └─ ui/                界面层
 │     ├─ shell.js           路由、侧栏、命令面板、主题
-│     ├─ components/        表格、表单控件、二维码等
-│     └─ pages/             14 个工具页
+│     ├─ components/        表格、虚拟滚动、表单控件、二维码等
+│     └─ pages/             16 个工具页
 ├─ data/                 数据文件与格式说明
 ├─ tools/                自检与验证脚本
 └─ build.mjs             单文件打包器
@@ -184,17 +190,24 @@ node tools/gen-data.mjs --phone 源文件.csv --source "数据源名称" --date 
 
 **导出脱敏。** 本地存储导出时会递归剔除键名匹配 `pass`、`secret`、`token`、`key`、`salt`、`iv`、`credential`、`private`、`signature`、`pwd`、`pin`、`seed`、`otp` 的字段。
 
+**长列表用虚拟滚动。** 黄页这类列表用「占位层撑开总高度 + 列表层绝对定位平移」的结构，只渲染可视区上下各 6 行，并按实测行高校正偏移。节点数与数据总量无关：导入 500 条时 DOM 里只有十来个卡片，滚到底仍能看到最后一条。
+
+**数据内联先压缩。** `data/*.json` 在构建时经 raw deflate 再 Base64 内联，体积约为原文的 2 成。运行时用手写的约 200 行纯 ES5 inflate 解压，不依赖 `DecompressionStream`——该接口要求 Chrome 103+，内置浏览器内核版本参差时会直接不可用。inflate 覆盖 stored / fixed / dynamic / huffman-only 四种 deflate 块类型。
+
+**输入分段不用正则。** 批量输入按字符扫描切分，而不是用正则匹配数字串。正则会在 `12580138000 12012345678` 这类输入上跨空格拼出一个并不存在的号码，与本项目「不造假」的前提冲突。
+
 ## 自检
 
 ```bash
 node tools/selfcheck-all.mjs        # 核心模块功能与标准向量
-node tools/route-check.mjs          # 14 个页面在 Chrome 里的渲染
+node tools/route-check.mjs          # 16 个页面在 Chrome 里的渲染
 node tools/inspect-dist.mjs         # 产物是否含外链 / ESM / eval
+node tools/registry-check.mjs       # 页面模块、构建顺序、侧栏分组是否对齐
 node tools/e2e.mjs                  # 全部页面、按钮、标签页的端到端点击测试
-node tools/verify-func.mjs          # 端到端契约：空库不造假、分页、分类计数、ID 格式
+node tools/verify-func.mjs          # 端到端契约：空库不造假、虚拟滚动、分类计数、ID 格式
 ```
 
-端到端测试通过 CDP 驱动 headless Chrome，逐页点击侧栏导航、全部标签页与每个按钮，断言输出内容：UUID 六个版本格式、哈希标准向量、密码六种生成器、AES 往返、TOTP 六位码、RSA 签名验签、二维码 SVG、CIDR 计算与 IPv6 压缩、编码 13 个面板、速查 7 个面板。共 147 项断言，同时收集页面运行时异常，任一失败即退出码 1。需要本机装有 Chrome，或设 `CHROME_PATH` 指定路径。
+端到端测试通过 CDP 驱动 headless Chrome，逐页点击侧栏导航、全部标签页与每个按钮，断言输出内容：UUID 六个版本格式、哈希标准向量、密码六种生成器、AES 往返、TOTP 六位码、RSA 签名验签、二维码 SVG、CIDR 计算与 IPv6 压缩、国际号码 E.164 解析、时区夏令时偏移、编码 13 个面板、速查 7 个面板。共 168 项断言，同时收集页面运行时异常，任一失败即退出码 1。需要本机装有 Chrome，或设 `CHROME_PATH` 指定路径。
 
 哈希实现全部对照 Node 的 `crypto` 模块逐字节验证：7 种算法 × 10 组输入（含空串、55/56/64 字节块边界、中文长串、1000 字节）、SHA-3 与 BLAKE2s 对照标准输出、HMAC 覆盖 6 种密钥长度。TOTP 命中 RFC 6238 附录 B 的标准向量，PBKDF2 命中标准向量，UUID v3/v5 命中 RFC 4122 附录的标准值。
 
@@ -211,6 +224,8 @@ Chrome / Edge 90+、Firefox 90+、Safari 15+。AES-GCM 与 RSA 依赖 WebCrypto�
 - 二进制 IP 库导入依赖运行环境的 GBK 解码能力；不支持时请改用 CSV 或 JSON 通道。
 - 中文姓名生成基于常用字表组合，不构成任何命理判断。
 - 密码强度是本地启发式评分，估算的破解耗时按固定猜测速率计算，仅作量级参考。
+- 国际号码解析只按区号最长前缀与长度区间做格式校验，**不判断号码是否真实存在**。国内格式剥离干线前缀 0 的规则不适用于所有地区（如意大利、圣马力诺保留前导 0）；日本等地的国内号码可能因此提示长度不符，此时按国际格式填写即可。
+- 时区偏移按内置的夏令时规则表计算，覆盖 76 个常用时区。规则以「当月第几个星期日」描述，不处理个别国家临时调整或历史变更；需要精确历史时刻换算时请以 IANA 数据库为准。
 
 ## 许可
 

@@ -13,6 +13,7 @@ const CHROME = process.env.CHROME_PATH || (
 
 const ROUTES = [
   'uuid', 'hash', 'password', 'name-en', 'name-zh', 'ip', 'phone',
+  'world', 'timezone',
   'yellow', 'codec', 'crypt', 'mock', 'netcalc', 'lookup', 'data'
 ];
 

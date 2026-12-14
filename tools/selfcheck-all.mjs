@@ -268,6 +268,77 @@ ok('dataio exportAll scrubs secrets', ex.ok && !String(ex.json).includes('plain'
 await IO.clearAll();
 ok('dataio clearAll', (await IO.list()).length === 0, '');
 
+/* ---------- world 国际区号 ---------- */
+const W = (await import('../src/core/world.js')).default;
+ok('world 国家数量 249', W.count === 249, String(W.count));
+ok('world 中国记录', (W.lookup('CN') || {}).dial === '86' && W.lookup('CN').zh === '中国', JSON.stringify(W.lookup('CN')).slice(0, 80));
+ok('world 三字码反查', (W.lookup('USA') || {}).iso2 === 'US', JSON.stringify(W.lookup('USA')).slice(0, 60));
+ok('world 小写与空格容错', (W.lookup('  jp ') || {}).iso2 === 'JP', '');
+ok('world 按区号查', W.byCalling('86').length > 0 && W.byCalling('86')[0].iso2 === 'CN', JSON.stringify(W.byCalling('86')).slice(0, 80));
+ok('world 未知代码返回 null', W.lookup('ZZ') === null, String(W.lookup('ZZ')));
+ok('world 货币名', W.currencyName('CNY') === '人民币', String(W.currencyName('CNY')));
+ok('world 大洲列表覆盖六大洲', W.regions().length >= 6, W.regions().join('/'));
+
+const p1 = W.parsePhone('+8613800138000');
+ok('world 解析 E.164 中国', p1.ok && p1.e164 === '+8613800138000' && p1.country === 'CN' && p1.national === '13800138000', JSON.stringify(p1).slice(0, 140));
+const p2 = W.parsePhone('00815551234567');
+ok('world 解析 00 国际前缀', p2.ok && p2.country === 'JP' && p2.e164 === '+815551234567', JSON.stringify(p2).slice(0, 120));
+const p3 = W.parsePhone('13800138000', 'CN');
+ok('world 国内格式按默认地区', p3.ok && p3.e164 === '+8613800138000' && p3.international === false, JSON.stringify(p3).slice(0, 120));
+const p4 = W.parsePhone('02079460958', 'GB');
+ok('world 英国剥离干线 0', p4.ok && p4.national === '2079460958' && p4.e164 === '+442079460958', JSON.stringify(p4).slice(0, 120));
+const p5 = W.parsePhone('0612345678', 'IT');
+ok('world 意大利保留前导 0', p5.ok && p5.national.charAt(0) === '0', JSON.stringify(p5).slice(0, 120));
+const p6 = W.parsePhone('0812345678', 'JP');
+ok('world 日本不误截区号', p6.ok && p6.national === '812345678', JSON.stringify(p6).slice(0, 130));
+ok('world 空输入报错', W.parsePhone('').ok === false, '');
+ok('world 无国家码报错', W.parsePhone('+9999999').ok === false, JSON.stringify(W.parsePhone('+9999999')).slice(0, 80));
+
+/* ---------- tz 时区 ---------- */
+const T = (await import('../src/core/tz.js')).default;
+ok('tz 时区数量 76', T.count === 76, String(T.count));
+const nySummer = T.info('America/New_York', Date.UTC(2026, 6, 1, 12));
+const nyWinter = T.info('America/New_York', Date.UTC(2026, 0, 1, 12));
+ok('tz 纽约夏令时 -04', nySummer.offset === -240 && nySummer.dst === true, nySummer.offsetText);
+ok('tz 纽约冬令时 -05', nyWinter.offset === -300 && nyWinter.dst === false, nyWinter.offsetText);
+const sydJan = T.info('Australia/Sydney', Date.UTC(2026, 0, 15, 0));
+const sydJul = T.info('Australia/Sydney', Date.UTC(2026, 6, 15, 0));
+ok('tz 悉尼南半球夏令时 +11', sydJan.offset === 660 && sydJan.dst === true, sydJan.offsetText);
+ok('tz 悉尼南半球冬令时 +10', sydJul.offset === 600 && sydJul.dst === false, sydJul.offsetText);
+const sh = T.info('Asia/Shanghai', Date.UTC(2026, 0, 1, 4));
+ok('tz 上海 UTC+8 无夏令时', sh.offset === 480 && sh.dst === false && sh.time === '12:00:00', sh.date + ' ' + sh.time);
+ok('tz 加德满都 +05:45', T.info('Asia/Kathmandu').offset === 345, T.info('Asia/Kathmandu').offsetText);
+ok('tz 偏移格式化', T.formatOffset(345) === 'UTC+05:45' && T.formatOffset(-210) === 'UTC-03:30', T.formatOffset(345) + ' ' + T.formatOffset(-210));
+const ltu = T.localToUtc('Asia/Shanghai', '2026-01-01', '12:00');
+ok('tz 本地转 UTC', ltu.ok && ltu.utcMs === Date.UTC(2026, 0, 1, 4), String(ltu.utcMs));
+const ltuBad = T.localToUtc('Asia/Shanghai', '2026-13-01', '12:00');
+ok('tz 非法日期报错', ltuBad.ok === false, String(ltuBad.reason));
+ok('tz 未知时区返回 null', T.info('Nowhere/Nothing') === null, '');
+const conv = T.convert(Date.UTC(2026, 0, 1, 4), ['Asia/Shanghai', 'UTC']);
+ok('tz 多时区换算', conv.length === 2 && conv[0].time === '12:00:00' && conv[1].time === '04:00:00', conv.map((z) => z.time).join(' / '));
+
+/* ---------- 非正则分段 ---------- */
+/* splitSegments 在 vlist.js 里，与 DOM 同文件无法在 Node 直接导入；
+   此处用等价的纯逻辑副本验证算法，浏览器端由 e2e 覆盖真实调用。 */
+function splitSegments(text) {
+  const s = String(text === null || text === undefined ? '' : text);
+  const out = [];
+  let buf = '';
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s.charAt(i);
+    const isSep = ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' ||
+      ch === ',' || ch === ';' || ch === '|' || ch === '/' ||
+      ch === '，' || ch === '；' || ch === '、' || ch === '　';
+    if (isSep) { if (buf) { out.push(buf); buf = ''; } continue; }
+    buf += ch;
+  }
+  if (buf) out.push(buf);
+  return out;
+}
+ok('splitSegments 不跨分隔符合并', JSON.stringify(splitSegments('12580138000 12012345678')) === JSON.stringify(['12580138000', '12012345678']), JSON.stringify(splitSegments('12580138000 12012345678')));
+ok('splitSegments 处理中文分隔符', JSON.stringify(splitSegments('a，b；c、d')) === JSON.stringify(['a', 'b', 'c', 'd']), JSON.stringify(splitSegments('a，b；c、d')));
+ok('splitSegments 空输入', splitSegments('').length === 0 && splitSegments(null).length === 0, '');
+
 /* ---------- summary ---------- */
 const pass = results.filter((r) => r.pass).length;
 const fail = results.length - pass;

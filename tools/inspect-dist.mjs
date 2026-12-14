@@ -21,8 +21,13 @@ add('无 eval 调用', !/\beval\s*\(/.test(html));
 add('无 new Function', !/new\s+Function\s*\(/.test(html));
 add('样式已内联', /<style>/.test(html));
 add('脚本已内联', (html.match(/<script\b/gi) || []).length === 1, (html.match(/<script\b/gi) || []).length + ' 个 script 标签');
-add('内联了黄页示例数据', /示例数据/.test(html));
-add('含 14 个页面模块', ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'ip', 'phone', 'yellow', 'codec', 'crypt', 'mock', 'netcalc', 'lookup', 'data'].every((p) => html.includes("pages." + p) || html.includes("'" + p + "'")));
+add('内联了压缩的黄页数据块', /inlinePacked[\s\S]{0,80}yellow-biz/.test(html), '压缩后数据以 Base64 内联');
+add('产物含内置 inflate 解压器', /inflateRaw/.test(html) && /decodeBase64/.test(html));
+add('压缩数据块不是空值', (function () {
+  const m = /packed\["yellow-biz"\]\s*=\s*"([A-Za-z0-9+/=]{50,})"/.exec(html) || /packed\['yellow-biz'\]\s*=\s*"([A-Za-z0-9+/=]{50,})"/.exec(html);
+  return !!m;
+})());
+add('含 16 个页面模块', ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'ip', 'phone', 'world', 'timezone', 'yellow', 'codec', 'crypt', 'mock', 'netcalc', 'lookup', 'data'].every((p) => html.includes("pages." + p) || html.includes("'" + p + "'")));
 
 let bad = 0;
 for (const c of checks) {

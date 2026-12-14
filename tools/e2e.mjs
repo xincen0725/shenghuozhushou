@@ -497,6 +497,72 @@ try {
     check('lookup', '车牌 京A 归属北京', (await outText()).includes('北京'), '');
   }
 
+  /* ---------- World 国际区号 ---------- */
+  await go('world');
+  {
+    const t = await outText();
+    check('world', '页面列出国家容量', /249/.test(t), t.slice(0, 80));
+    check('world', '渲染国家表格', (await ev('__r.rows()')) >= 200, 'rows=' + (await ev('__r.rows()')));
+
+    await ev('__r.setByPh("国家名、英文名、ISO 代码", "日本")');
+    await sleep(200);
+    await clickExactAndWait('检索', 700);
+    const jp = await outText();
+    check('world', '搜索日本命中', jp.includes('日本') && jp.includes('+81'), jp.slice(0, 100));
+
+    await ev('__r.setByPh("国家名、英文名、ISO 代码", "USA")');
+    await sleep(200);
+    await clickExactAndWait('检索', 700);
+    check('world', '三字码 USA 命中美国', (await outText()).includes('美国'), '');
+
+    await ev('__r.setByPh("例如 +8613800138000", "+8613800138000")');
+    await sleep(200);
+    await clickExactAndWait('解析', 700);
+    const p1 = await outText();
+    check('world', '解析 +86 号码得 E.164', p1.includes('+8613800138000'), p1.slice(0, 120));
+
+    await ev('__r.setByPh("例如 +8613800138000", "00815551234567")');
+    await sleep(200);
+    await clickExactAndWait('解析', 700);
+    const p2 = await outText();
+    check('world', '解析 00 前缀得日本', p2.includes('日本') && p2.includes('+815551234567'), p2.slice(0, 120));
+
+    await ev('__r.setByPh("例如 +8613800138000", "+9999999")');
+    await sleep(250);
+    const setOk = await ev('(function(){var els=Array.prototype.slice.call(__r.main().querySelectorAll("input")); var hit=els.filter(function(e){return (e.placeholder||"").indexOf("+8613800138000")>=0;})[0]; return hit? hit.value : null;})()');
+    await clickExactAndWait('解析', 700);
+    const p3 = await ev('(function(){var n=__r.main().querySelectorAll(".note"); return Array.prototype.slice.call(n).map(function(x){return x.textContent.trim();}).join(" | ");})()') || '';
+    check('world', '未知国家码给出明确提示', /识别不出国家区号|区号/.test(p3), 'input=' + setOk + ' note=' + String(p3).slice(0, 120));
+  }
+
+  /* ---------- Timezone 时区 ---------- */
+  await go('timezone');
+  {
+    const t = await outText();
+    check('timezone', '页面列出时区容量', /7[0-9]/.test(t), t.slice(0, 80));
+    check('timezone', '世界时钟有行渲染', (await ev('document.querySelectorAll(".tz-row").length')) > 3, 'rows=' + (await ev('document.querySelectorAll(".tz-row").length')));
+    check('timezone', '默认对比表有 4 行', (await ev('__r.rows()')) >= 4, 'rows=' + (await ev('__r.rows()')));
+
+    await ev('__r.setByPh("YYYY-MM-DD", "2026-07-01")');
+    await ev('__r.setByPh("HH:MM", "12:00")');
+    await sleep(200);
+    await clickExactAndWait('换算', 700);
+    const cv = await outText();
+    check('timezone', '换算输出 UTC 时间戳', /UTC 时间戳/.test(cv), cv.slice(0, 100));
+    check('timezone', '换算含纽约夏令时偏移', /UTC-04:00/.test(cv), '');
+
+    await ev('__r.setByPh("YYYY-MM-DD", "2026-01-01")');
+    await sleep(150);
+    await clickExactAndWait('换算', 700);
+    check('timezone', '冬令时偏移 UTC-05:00', /UTC-05:00/.test(await outText()), '');
+
+    await ev('__r.setByPh("YYYY-MM-DD", "2026-13-01")');
+    await sleep(150);
+    await clickExactAndWait('换算', 700);
+    const bad = await outText();
+    check('timezone', '非法日期给出提示而非静默进位', /日期|格式|错误|无效/.test(bad), bad.slice(0, 100));
+  }
+
   /* ---------- Data ---------- */
   await go('data');
   {
@@ -513,7 +579,7 @@ try {
   await go('uuid');
   {
     const nav = await ev('(function(){var a=Array.prototype.slice.call(document.querySelectorAll(".nav-link, nav a, .sidebar a")).filter(function(x){return __r.vis(x);}); return a.length;})()');
-    check('global', '侧栏导航项存在', nav >= 14, 'links=' + nav);
+    check('global', '侧栏导航项存在', nav >= 16, 'links=' + nav);
 
     const routed = await ev('(function(){var a=Array.prototype.slice.call(document.querySelectorAll(".nav-link, nav a, .sidebar a")).filter(function(x){return __r.vis(x) && (x.textContent||"").indexOf("哈希")>=0;})[0]; if(!a) return null; a.click(); return location.hash;})()');
     await sleep(700);
@@ -533,6 +599,7 @@ try {
 
   /* ---------- 全按钮遍历扫描 ---------- */
   const ROUTES = ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'ip', 'phone',
+    'world', 'timezone',
     'yellow', 'codec', 'crypt', 'mock', 'netcalc', 'lookup', 'data'];
   const sweep = [];
   try { await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }); } catch (e) { /* 忽略 */ }

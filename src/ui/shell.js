@@ -9,7 +9,7 @@
 
   var GROUPS = [
     { name: '生成', ids: ['uuid', 'password', 'name-en', 'name-zh', 'mock'] },
-    { name: '查询', ids: ['ip', 'phone', 'yellow', 'lookup'] },
+    { name: '查询', ids: ['ip', 'phone', 'world', 'timezone', 'yellow', 'lookup'] },
     { name: '编解码', ids: ['hash', 'codec', 'crypt'] },
     { name: '数据', ids: ['netcalc', 'data'] }
   ];
@@ -18,7 +18,10 @@
     hash: ['哈希摘要', '多算法摘要、HMAC 与哈希识别'], password: ['密码生成', '强随机密码、口令短语与强度评估'],
     'name-en': ['英文姓名', '英文人名与账号名批量生成'], 'name-zh': ['中文姓名', '常见字中文姓名批量生成'],
     mock: ['模拟数据', '身份证、银行卡等合规测试数据'], ip: ['IP 归属查询', '按本地数据查 IP 归属与网段'],
-    phone: ['手机号归属', '号段归属、区号与号码类型'], yellow: ['本地黄页', '商家名录与站点导航的离线检索'],
+    phone: ['手机号归属', '号段归属、区号与号码类型'],
+    world: ['国际区号', '国家地区、国际区号与 E.164 解析'],
+    timezone: ['时区换算', '世界时钟、跨时区时刻换算'],
+    yellow: ['本地黄页', '商家名录与站点导航的离线检索'],
     lookup: ['速查表', '状态码、MIME、端口、区号等速查'], codec: ['编码转换', 'Base64、URL、JSON、正则与文本比对'],
     crypt: ['加密工具', 'AES、RSA、TOTP 与二维码'], netcalc: ['网段计算', 'CIDR 换算、拆分、聚合'], data: ['数据管理', '本地数据导入导出与环境自检'] };
 

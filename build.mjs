@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
@@ -36,9 +37,13 @@ const BODY_ORDER = [
   'src/core/lookup.js',
   'src/core/ipdb.js',
   'src/core/phoneloc.js',
+  'src/core/world.js',
+  'src/core/tz.js',
+  'src/core/inflate.js',
   'src/core/yellow.js',
   'src/core/dataio.js',
   'src/ui/components/dom.js',
+  'src/ui/components/vlist.js',
   'src/ui/components/field.js',
   'src/ui/components/table.js',
   'src/ui/components/qr.js',
@@ -53,6 +58,8 @@ const BODY_ORDER = [
   'src/ui/pages/name-zh.js',
   'src/ui/pages/ip.js',
   'src/ui/pages/phone.js',
+  'src/ui/pages/world.js',
+  'src/ui/pages/timezone.js',
   'src/ui/pages/yellow.js',
   'src/ui/pages/codec.js',
   'src/ui/pages/crypt.js',
@@ -152,6 +159,13 @@ function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex');
 }
 
+/* 内联数据先 deflate 再 Base64，运行时由内置 inflate 解出。
+   明文内联会让大库直接撑大单文件，压缩后体积约为原文的 2 成。 */
+function packData(raw) {
+  const deflated = deflateRawSync(Buffer.from(raw, 'utf8'), { level: 9 });
+  return deflated.toString('base64');
+}
+
 function inlineDataChunks() {
   if (NO_DATA || !existsSync(DATA_DIR)) return { code: '', files: [] };
   const picked = [];
@@ -167,15 +181,18 @@ function inlineDataChunks() {
       continue;
     }
     total += bytes;
-    picked.push({ key: name.replace(/\.json$/, ''), raw, path: rel(full), bytes });
+    const packed = packData(raw);
+    picked.push({ key: name.replace(/\.json$/, ''), raw, packed, path: rel(full), bytes });
   }
   if (!picked.length) return { code: '', files: [] };
-  const parts = ["(function (root) {", "  'use strict';", '  var SHT = root.SHT = root.SHT || {};', '  var box = SHT.inlineData = SHT.inlineData || {};'];
+  const parts = ["(function (root) {", "  'use strict';", '  var SHT = root.SHT = root.SHT || {};',
+    '  var box = SHT.inlineData = SHT.inlineData || {};',
+    '  var packed = SHT.inlinePacked = SHT.inlinePacked || {};'];
   for (const item of picked) {
-    parts.push('  box[' + JSON.stringify(item.key) + '] = ' + JSON.stringify(item.raw) + ';');
+    parts.push('  packed[' + JSON.stringify(item.key) + '] = ' + JSON.stringify(item.packed) + ';');
   }
   parts.push('})(typeof globalThis !== \'undefined\' ? globalThis : this);');
-  console.log('[data] inline ' + picked.map((f) => f.key).join(', '));
+  console.log('[data] inline ' + picked.map((f) => f.key + ' ' + f.bytes + '->' + f.packed.length + 'B').join(', '));
   return { code: parts.join('\n'), files: picked };
 }
 

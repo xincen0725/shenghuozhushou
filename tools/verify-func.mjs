@@ -55,27 +55,60 @@ t('phoneloc.TYPES 枚举精确', typesOk === true, String(await ev('JSON.stringi
 const ySource = await ev('(function(){try{return SHT.yellow.search("biz",{page:1,size:5}).then(function(r){return JSON.stringify({ok:r.ok, total:r.total, meta:r.meta, first:(r.rows&&r.rows[0]&&r.rows[0].name)||null});});}catch(e){return Promise.resolve("err:"+e.message);}})()');
 t('yellow 示例数据来源标记', String(ySource).indexOf('示例数据') >= 0, String(ySource).slice(0, 180));
 
-// 2. 分页真实位移：第一页与第二页条目应不同
+// 2. 全部条目一次性可见（虚拟滚动渲染，不丢尾部）+ 滚动后尾部条目可达
 await send('Page.navigate', { url: DIST + '#/yellow' });
-await sleep(1600);
-const p1 = await ev('(function(){return Array.prototype.slice.call(document.querySelectorAll(".page .detail h3")).map(function(h){return h.textContent.trim();});})()');
-await ev('(function(){var b=Array.prototype.slice.call(document.querySelectorAll(".page button")).filter(function(x){return (x.textContent||"").trim()==="下一页";})[0]; if(b) b.click(); return !!b;})()');
-await sleep(900);
-const p2 = await ev('(function(){return Array.prototype.slice.call(document.querySelectorAll(".page .detail h3")).map(function(h){return h.textContent.trim();});})()');
-const differ = Array.isArray(p1) && Array.isArray(p2) && p1.length > 0 && p1.join('|') !== p2.join('|');
-t('yellow 翻页后内容变化', differ, 'p1=' + JSON.stringify((p1 || []).slice(0, 3)) + ' p2=' + JSON.stringify((p2 || []).slice(0, 3)));
+await sleep(1800);
+const yTotal = await ev('(function(){var t=(document.querySelector(".page")||document.body).textContent; var m=t.match(/共\\s*(\\d+)\\s*条/); return m? Number(m[1]) : null;})()');
+const coreTotal = await ev('(function(){return SHT.yellow.search("biz",{page:1,size:20000}).then(function(r){return r.total;});})()');
+t('yellow 页头总数与核心一致', yTotal !== null && yTotal === coreTotal, 'ui=' + yTotal + ' core=' + coreTotal);
 
-// 3. 分类筛选精确计数
-await send('Page.navigate', { url: DIST + '#/yellow' });
-await sleep(1500);
+const vlistOk = await ev('(function(){var v=document.querySelector(".page .vlist"); return !!v;})()');
+t('yellow 使用虚拟滚动容器', vlistOk === true, '');
+
+// 3. 分类筛选精确计数（必须早于压测数据注入，否则样本分类被覆盖）
 const catCount = await ev('(function(){var b=Array.prototype.slice.call(document.querySelectorAll(".page .cat-list button")).filter(function(x){return (x.textContent||"").indexOf("制造")>=0;})[0]; if(!b) return {miss:true}; b.click(); return {label:b.textContent.trim()};})()');
-await sleep(900);
-const cardsAfter = await ev('document.querySelectorAll(".page .detail").length');
+await sleep(1000);
 const saysTwo = await ev('(function(){var t=(document.querySelector(".page")||document.body).textContent; var m=t.match(/共\\s*(\\d+)\\s*条/); return m? Number(m[1]) : null;})()');
-t('yellow 制造分类计数一致', cardsAfter === 2 && saysTwo === 2, 'cards=' + cardsAfter + ' 共N条=' + saysTwo + ' ' + JSON.stringify(catCount));
+const cardsAfter = await ev('document.querySelectorAll(".page .detail").length');
+t('yellow 制造分类计数一致', saysTwo === 2 && cardsAfter > 0 && cardsAfter < 20, '共N条=' + saysTwo + ' cards=' + cardsAfter + ' ' + JSON.stringify(catCount));
 
-// 4. 清空全部数据后仍为空库且不造假
-await send('Page.navigate', { url: DIST + '#/data' });
+/* 大库场景：注入 500 条，确认全部可达且虚拟滚动只渲染少量节点。
+   注意不能用 Page.navigate：整页重载会丢失内存中的注册数据，须在页面内切路由。 */
+const injectRes = await ev(`(function(){
+  try {
+    var items = [];
+    for (var i = 0; i < 500; i += 1) {
+      items.push({ name: '压测商家' + i, category: '零售', city: '杭州', phone: '0571-0000' + String(1000 + i), tags: ['压测'] });
+    }
+    return JSON.stringify(SHT.yellow.register('biz', { meta: { source: '压测', updatedAt: '2026-01-01' }, items: items }));
+  } catch (e) { return 'err:' + e.message; }
+})()`);
+await ev('location.hash = "#/uuid"');
+await sleep(600);
+await ev('location.hash = "#/yellow"');
+await sleep(1900);
+/* 上一段测试点过分类筛选，重进后 ST.category 会保留，需点「清空条件」重置 */
+await ev('(function(){var b=Array.prototype.slice.call(document.querySelectorAll(".page button")).filter(function(x){return (x.textContent||"").trim()==="清空条件";})[0]; if(b) b.click(); return !!b;})()');
+await sleep(1200);
+const bigTotal = await ev('(function(){var t=(document.querySelector(".page")||document.body).textContent; var m=t.match(/共\\s*(\\d+)\\s*条/); return m? Number(m[1]) : null;})()');
+const domCards = await ev('document.querySelectorAll(".page .detail").length');
+t('yellow 500 条全部计入总数', bigTotal === 500, 'total=' + bigTotal + ' inject=' + injectRes);
+t('yellow 大列表只渲染可视节点', domCards > 0 && domCards < 60, 'domCards=' + domCards + '（应为可视区附近行数，远小于 500）');
+
+const scrollTail = await ev(`(function(){
+  var v = document.querySelector('.page .vlist');
+  if (!v) return 'no-vlist';
+  v.scrollTop = v.scrollHeight;
+  return new Promise(function(res){
+    setTimeout(function(){
+      var names = Array.prototype.slice.call(v.querySelectorAll('.detail h3')).map(function(h){ return h.textContent.trim(); });
+      res(names.join('|'));
+    }, 600);
+  });
+})()`);
+t('yellow 滚动到底部可看到尾部条目', String(scrollTail).indexOf('压测商家499') >= 0, String(scrollTail).slice(0, 160));
+
+// 4. 清空全部数据后仍为空库且不造假await send('Page.navigate', { url: DIST + '#/data' });
 await sleep(1500);
 await ev(`(function(){var b=Array.prototype.slice.call(document.querySelectorAll('.page button')).filter(function(x){return (x.textContent||'').trim()==='清空全部数据';})[0]; if(b) b.click(); return !!b;})()`);
 await sleep(1200);

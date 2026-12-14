@@ -67,7 +67,10 @@
     reason: reasonText,
     num: function (v, def) { var n = Number(v); return isFinite(n) ? n : def; },
     lines: function (s) { return String(s || '').split(/\r?\n/); },
-    splitInput: function (s) { return String(s || '').split(/[\s,，;；]+/).filter(function (x) { return x.length > 0; }); }
+    splitInput: function (s) {
+      if (typeof ui.h.splitSegments === 'function') return ui.h.splitSegments(s);
+      return String(s || '').split(/[\s,，;；]+/).filter(function (x) { return x.length > 0; });
+    }
   };
 
   function callable(path) {
@@ -125,6 +128,13 @@
     'invalid-kind': '数据集名称不正确',
     'invalid-input': '输入格式不正确',
     'invalid-format': '数据格式不符合要求',
+    'unknown-country-code': '识别不出国家区号，请用 + 开头填写完整国际号码',
+    'no-country': '缺少默认地区，无法判断号码归属',
+    'no-national-number': '号码缺少国内号码部分',
+    'no-digits': '号码里没有数字',
+    'bad-date': '日期格式不正确，应为 YYYY-MM-DD 且日期真实存在',
+    'bad-time': '时刻格式不正确，应为 HH:MM',
+    'unknown-zone': '时区名称不正确',
     'invalid-json': 'JSON 解析失败，请检查括号与引号',
     'invalid-name': '名称不能为空',
     'invalid-bytes': '二进制内容长度不足或已损坏',
