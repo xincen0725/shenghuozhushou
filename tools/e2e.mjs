@@ -297,11 +297,17 @@ try {
   /* ---------- IP ---------- */
   await go('ip');
   {
+    const ipMeta = await ev('(function(){var m=SHT.ipdb.meta(); return m && m.count ? m.count : 0;})()');
     await ev('__r.setByPh("203.0.113.10", "8.8.8.8")');
     await sleep(200);
-    await clickAndWait('查询', 900);
+    await clickAndWait('查询', 1200);
     const t = await outText();
-    check('ip', '空库查询显示库内无记录', t.includes('库内无记录'), t.slice(0, 120));
+    if (ipMeta > 0) {
+      check('ip', 'IP 库已内联（' + ipMeta + ' 段）', true, '');
+      check('ip', '查询 8.8.8.8 得真实归属', /US|美国/.test(t) && !t.includes('库内无记录'), t.slice(0, 160));
+    } else {
+      check('ip', '空库查询显示库内无记录', t.includes('库内无记录'), t.slice(0, 120));
+    }
 
     await clickAndWait('计算网段');
     const tc = await outText();
@@ -329,11 +335,17 @@ try {
   /* ---------- Phone ---------- */
   await go('phone');
   {
+    const phMeta = await ev('(function(){var m=SHT.phoneloc.meta(); return m && m.count ? m.count : 0;})()');
     await ev('__r.setByPh("13800138000", "13800138000")');
     await sleep(200);
-    await clickAndWait('查询', 900);
+    await clickAndWait('查询', 1200);
     const t = await outText();
-    check('phone', '空库查询显示库内无记录', t.includes('库内无记录'), t.slice(0, 120));
+    if (phMeta > 0) {
+      check('phone', '号段库已内联（' + phMeta + ' 条）', true, '');
+      check('phone', '查询 13800138000 得真实归属', /北京/.test(t) && /中国移动/.test(t), t.slice(0, 160));
+    } else {
+      check('phone', '空库查询显示库内无记录', t.includes('库内无记录'), t.slice(0, 120));
+    }
     await clickAndWait('反查');
     check('phone', '号段反查可执行', (await outText()).length > 5, '');
   }

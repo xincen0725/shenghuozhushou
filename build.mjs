@@ -11,7 +11,7 @@ const OUT_DIR = join(ROOT, 'dist');
 const OUT_HTML = join(OUT_DIR, 'index.html');
 const OUT_MANIFEST = join(OUT_DIR, 'manifest.json');
 const DATA_DIR = join(ROOT, 'data');
-const DATA_LIMIT = 24 * 1024 * 1024;
+const DATA_LIMIT = 200 * 1024 * 1024;
 
 const ARGV = process.argv.slice(2);
 const MINIFY = ARGV.includes('--minify');
@@ -40,6 +40,7 @@ const BODY_ORDER = [
   'src/core/world.js',
   'src/core/tz.js',
   'src/core/inflate.js',
+  'src/core/binpack.js',
   'src/core/yellow.js',
   'src/core/dataio.js',
   'src/ui/components/dom.js',
@@ -166,6 +167,60 @@ function packData(raw) {
   return deflated.toString('base64');
 }
 
+/* 归属库改存紧凑二进制：固定 16 字节/条 + \0 分隔字符串池。
+   契约 JSON 解压后还要 JSON.parse 七十多兆文本，首次查询要两三秒；
+   二进制约 290ms，快三倍多。 */
+function packCompact(doc) {
+  const isIp = Array.isArray(doc.ranges);
+  const list = isIp ? doc.ranges : (Array.isArray(doc.segs) ? doc.segs : null);
+  if (!list || !list.length) return null;
+
+  const pool = [];
+  const seen = new Map();
+  /* 池索引是 uint16，0xffff 留作空串标记，最多 65535 个不同串 */
+  const POOL_LIMIT = 0xfffe;
+  const TYPES = ['mobile', 'virtual', 'iot', 'landline', 'unknown'];
+  const sid = (x) => {
+    const v = x === null || x === undefined ? '' : String(x);
+    if (!v) return 0xffff;
+    if (seen.has(v)) return seen.get(v);
+    const i = pool.length;
+    if (i > POOL_LIMIT) return 0xffff;
+    pool.push(v);
+    seen.set(v, i);
+    return i;
+  };
+
+  const head = Buffer.alloc(4);
+  head.writeUInt32LE(list.length >>> 0, 0);
+  const rec = Buffer.alloc(list.length * 16);
+  list.forEach((item, i) => {
+    const o = i * 16;
+    if (isIp) {
+      rec.writeUInt32LE((Number(item.s) >>> 0), o);
+      rec.writeUInt32LE((Number(item.e) >>> 0), o + 4);
+      rec.writeUInt16LE(sid(item.cc), o + 8);
+      rec.writeUInt16LE(sid(item.prov), o + 10);
+      rec.writeUInt16LE(sid(item.city), o + 12);
+      rec.writeUInt16LE(sid(item.isp), o + 14);
+    } else {
+      rec.writeUInt32LE(Number(item.seg) >>> 0, o);
+      rec.writeUInt16LE(sid(item.prov), o + 8);
+      rec.writeUInt16LE(sid(item.city), o + 10);
+      rec.writeUInt16LE(sid(item.carrier), o + 12);
+      /* 区号池索引占低 13 位，号码类型索引占高 3 位，省一个字段 */
+      const area = sid(item.areaCode);
+      const typeIdx = TYPES.indexOf(String(item.type || 'unknown'));
+      const packed = ((typeIdx < 0 ? 4 : typeIdx) << 13) | (area === 0xffff ? 0x1fff : area);
+      rec.writeUInt16LE(packed & 0xffff, o + 14);
+    }
+  });
+  const poolBuf = Buffer.from(pool.join('\u0000'), 'utf8');
+  const raw = Buffer.concat([head, rec, poolBuf]);
+  const deflated = deflateRawSync(raw, { level: 9 });
+  return { blob: deflated.toString('base64'), count: list.length, rawBytes: raw.length, kind: isIp ? 'ranges' : 'segs' };
+}
+
 function inlineDataChunks() {
   if (NO_DATA || !existsSync(DATA_DIR)) return { code: '', files: [] };
   const picked = [];
@@ -181,18 +236,45 @@ function inlineDataChunks() {
       continue;
     }
     total += bytes;
-    const packed = packData(raw);
-    picked.push({ key: name.replace(/\.json$/, ''), raw, packed, path: rel(full), bytes });
+    const key = name.replace(/\.json$/, '');
+    let doc = null;
+    try { doc = JSON.parse(raw); } catch (e) {
+      warn('数据文件不是合法 JSON，跳过: ' + name);
+      continue;
+    }
+    /* 归属库走紧凑二进制；黄页这类小体量沿用压缩 JSON */
+    let compact = null;
+    if (key === 'ipv4' || key === 'phone') {
+      compact = packCompact(doc);
+      if (!compact) {
+        warn('归属库无有效记录，跳过: ' + name);
+        continue;
+      }
+    }
+    picked.push({
+      key,
+      meta: doc.meta || {},
+      packed: compact ? compact.blob : packData(raw),
+      mode: compact ? 'bin' : 'json',
+      count: compact ? compact.count : (Array.isArray(doc.items) ? doc.items.length : 0),
+      path: rel(full),
+      bytes,
+      rawBytes: compact ? compact.rawBytes : 0
+    });
   }
   if (!picked.length) return { code: '', files: [] };
   const parts = ["(function (root) {", "  'use strict';", '  var SHT = root.SHT = root.SHT || {};',
     '  var box = SHT.inlineData = SHT.inlineData || {};',
-    '  var packed = SHT.inlinePacked = SHT.inlinePacked || {};'];
+    '  var packed = SHT.inlinePacked = SHT.inlinePacked || {};',
+    '  var meta = SHT.inlineMeta = SHT.inlineMeta || {};',
+    '  var mode = SHT.inlineMode = SHT.inlineMode || {};'];
   for (const item of picked) {
     parts.push('  packed[' + JSON.stringify(item.key) + '] = ' + JSON.stringify(item.packed) + ';');
+    parts.push('  meta[' + JSON.stringify(item.key) + '] = ' + JSON.stringify(item.meta) + ';');
+    parts.push('  mode[' + JSON.stringify(item.key) + '] = ' + JSON.stringify(item.mode) + ';');
   }
   parts.push('})(typeof globalThis !== \'undefined\' ? globalThis : this);');
-  console.log('[data] inline ' + picked.map((f) => f.key + ' ' + f.bytes + '->' + f.packed.length + 'B').join(', '));
+  console.log('[data] inline ' + picked.map((f) => f.key + ' ' + f.mode + ' ' + f.bytes + 'B→' + f.packed.length + 'B' + (f.mode === 'bin' ? ' (' + f.count + ' 条)' : '')).join(', '));
   return { code: parts.join('\n'), files: picked };
 }
 
@@ -236,7 +318,16 @@ function main() {
   if (data.code) {
     chunks.push(data.code);
     jsCount += 1;
-    for (const f of data.files) used.push({ path: f.path, bytes: f.bytes, sha256: sha256(Buffer.from(f.raw, 'utf8')) });
+    for (const f of data.files) {
+      used.push({
+        path: f.path,
+        bytes: f.bytes,
+        inlineBytes: f.packed.length,
+        mode: f.mode,
+        count: f.count,
+        sha256: sha256(Buffer.from(f.packed, 'utf8'))
+      });
+    }
   }
 
   for (const path of order) {

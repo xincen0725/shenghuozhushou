@@ -25,13 +25,17 @@ if (!fs.existsSync(dist)) {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'route-'));
 const url = 'file:///' + dist.split(path.sep).join('/');
 
-const visibleText = (dom) =>
-  dom.replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
+/* 只取 <main> 区域：内联数据块在 </main> 之后的 script 里，避免把 Base64 算进可见文本。 */
+const visibleText = (dom) => {
+  const m = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(dom);
+  const scope = m ? m[1] : dom;
+  return scope.replace(/<script\b[\s\S]*?<\/script>/gi, ' ')
     .replace(/<style\b[\s\S]*?<\/style>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+};
 
 let bad = 0;
 for (const route of ROUTES) {
@@ -42,7 +46,7 @@ for (const route of ROUTES) {
       '--headless=new', '--disable-gpu', '--no-sandbox',
       '--user-data-dir=' + profile,
       '--virtual-time-budget=6000', '--dump-dom', url + '#/' + route
-    ], { encoding: 'utf8', timeout: 90000, stdio: ['ignore', 'pipe', 'pipe'] });
+    ], { encoding: 'utf8', timeout: 90000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch (e) {
     dom = (e.stdout && String(e.stdout)) || '';
   }

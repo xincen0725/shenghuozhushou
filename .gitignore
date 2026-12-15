@@ -16,6 +16,7 @@ data/*.local.json
 data/ipv4.json
 data/phone.json
 data/*.dat
+.cache/
 exports/
 samples/
 *.csv

@@ -252,8 +252,14 @@
     return utf8Decode(inflateRaw(decodeBase64(text)));
   }
 
+  /* 只解压不转文本：紧凑二进制块要保留原始字节自行解析 */
+  function unpackRaw(text) {
+    return inflateRaw(decodeBase64(text));
+  }
+
   SHT.pack = {
     unpack: unpack,
+    unpackRaw: unpackRaw,
     inflateRaw: inflateRaw,
     decodeBase64: decodeBase64,
     utf8Decode: utf8Decode,

@@ -258,17 +258,47 @@
     db.lengths = [];
     db.segCount = 0;
     db.meta = null;
+    inlineSuppressed = true;
     return Promise.resolve({ ok: true });
+  }
+
+  /* 构建时内联的号段库按需解压。首次查询才付出解压代价，打开页面不解。
+     用户显式清空后置 suppressed，避免下次查询又解回内联数据。 */
+  var inlineTried = false;
+  var inlineSuppressed = false;
+
+  function ensureInline() {
+    if (inlineTried || inlineSuppressed) return;
+    inlineTried = true;
+    if (db.segCount) return;
+    var box = root.SHT && root.SHT.inlinePacked;
+    if (!box) return;
+    var blob = box.phone;
+    if (typeof blob !== 'string' || !blob) return;
+    /* 归属库存的是紧凑二进制块，直接解成记录数组，跳过 JSON.parse 七十多兆文本 */
+    var segs = (root.SHT.bin && typeof root.SHT.bin.decodeSegs === 'function')
+      ? root.SHT.bin.decodeSegs(blob) : null;
+    if (segs && segs.length) {
+      var dropped = buildMap(segs);
+      var metaIn = (root.SHT.inlineMeta && root.SHT.inlineMeta.phone) || {};
+      setMeta(metaIn, '内联数据', dropped || 0, 'inline-bin');
+      return;
+    }
+    /* 兼容旧产物：压缩的契约 JSON */
+    if (!root.SHT.pack || typeof root.SHT.pack.unpack !== 'function') return;
+    try {
+      normalizeDoc(root.SHT.pack.unpack(blob), '内联号段库');
+    } catch (e) { /* 解压失败时保持空库，页面显示库内无记录 */ }
   }
 
   var phoneloc = {
     load: load,
-    lookup: lookup,
-    batch: batch,
-    search: search,
+    lookup: function (msisdn) { ensureInline(); return lookup(msisdn); },
+    batch: function (text) { ensureInline(); return batch(text); },
+    search: function (q) { ensureInline(); return search(q); },
     importJson: normalizeDoc,
     importCsv: importCsv,
-    meta: meta,
+    meta: function () { ensureInline(); return meta(); },
     exportDoc: exportDoc,
     drop: drop,
     TYPES: TYPES.slice(),

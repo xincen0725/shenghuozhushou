@@ -414,22 +414,55 @@
     };
   }
 
+  /* 构建时内联的归属库按需解压。数据量大，打开页面时不解，首次查询才付出解压代价。
+     用户显式清空后置 suppressed，避免下次查询又把内联数据解回来，让清空形同无效。 */
+  var inlineTried = false;
+  var inlineSuppressed = false;
+
+  function ensureInline() {
+    if (inlineTried || inlineSuppressed) return;
+    inlineTried = true;
+    if (db.ranges.length) return;
+    var box = root.SHT && root.SHT.inlinePacked;
+    if (!box) return;
+    var blob = box.ipv4;
+    if (typeof blob !== 'string' || !blob) return;
+    /* 归属库存的是紧凑二进制块，直接解成记录数组，跳过 JSON.parse 七十多兆文本 */
+    var ranges = (root.SHT.bin && typeof root.SHT.bin.decodeRanges === 'function')
+      ? root.SHT.bin.decodeRanges(blob) : null;
+    if (ranges && ranges.length) {
+      var metaIn = (root.SHT.inlineMeta && root.SHT.inlineMeta.ipv4) || {};
+      reindex(ranges, 0, {
+        source: metaIn.source || '内联数据',
+        updatedAt: metaIn.updatedAt || '',
+        format: 'inline-bin'
+      });
+      return;
+    }
+    /* 兼容旧产物：压缩的契约 JSON */
+    if (!root.SHT.pack || typeof root.SHT.pack.unpack !== 'function') return;
+    try {
+      normalizeDoc(root.SHT.pack.unpack(blob));
+    } catch (e) { /* 解压失败时保持空库，页面显示库内无记录 */ }
+  }
+
   function drop() {
     db.ranges = [];
     db.starts = [];
     db.meta = null;
+    inlineSuppressed = true;
     return Promise.resolve({ ok: true });
   }
 
   var ipdb = {
     load: load,
-    lookup: lookup,
-    batch: batch,
-    search: search,
+    lookup: function (ip) { ensureInline(); return lookup(ip); },
+    batch: function (text) { ensureInline(); return batch(text); },
+    search: function (q) { ensureInline(); return search(q); },
     importJson: function (text) { return normalizeDoc(text); },
     importCsv: importCsv,
     importBinary: importBinary,
-    meta: meta,
+    meta: function () { ensureInline(); return meta(); },
     exportDoc: exportDoc,
     drop: drop,
     ipToU32: ipToU32,

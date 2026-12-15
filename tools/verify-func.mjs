@@ -40,11 +40,30 @@ await send('Page.navigate', { url: DIST + '#/ip' });
 await sleep(1600);
 await ev(DIALOG_OFF);
 
-const ipMiss = await ev('SHT.ipdb.lookup("8.8.8.8")');
-t('ipdb.lookup 空库返回 db-missing', ipMiss && ipMiss.ok === false && ipMiss.reason === 'db-missing', JSON.stringify(ipMiss));
+const ipMetaNow = await ev('(function(){var m=SHT.ipdb.meta(); return m && m.count ? m.count : 0;})()');
+const phMetaNow = await ev('(function(){var m=SHT.phoneloc.meta(); return m && m.count ? m.count : 0;})()');
 
-const phMiss = await ev('SHT.phoneloc.lookup("13800138000")');
-t('phoneloc.lookup 空库返回 db-missing', phMiss && phMiss.ok === false && phMiss.reason === 'db-missing', JSON.stringify(phMiss));
+if (ipMetaNow > 0) {
+  const r = await ev('SHT.ipdb.lookup("8.8.8.8")');
+  t('ipdb 已内联 ' + ipMetaNow + ' 段并可查询', r && r.ok === true && /^(US|美国)/.test(String(r.country)), JSON.stringify(r).slice(0, 140));
+  const c = await ev('SHT.ipdb.lookup("114.114.114.114")');
+  t('ipdb 国内 IP 归属正确', c && c.ok === true && c.province === '江苏省' && c.city === '南京市', JSON.stringify({ p: c && c.province, ci: c && c.city, isp: c && c.isp }));
+  const gap = await ev('SHT.ipdb.lookup("192.168.1.1")');
+  t('ipdb 私有地址不猜测', gap && gap.ok === false, JSON.stringify(gap).slice(0, 100));
+} else {
+  const ipMiss = await ev('SHT.ipdb.lookup("8.8.8.8")');
+  t('ipdb.lookup 空库返回 db-missing', ipMiss && ipMiss.ok === false && ipMiss.reason === 'db-missing', JSON.stringify(ipMiss));
+}
+
+if (phMetaNow > 0) {
+  const r = await ev('SHT.phoneloc.lookup("13800138000")');
+  t('phoneloc 已内联 ' + phMetaNow + ' 条并可查询', r && r.ok === true && r.province === '北京' && r.carrier === '中国移动', JSON.stringify({ p: r && r.province, c: r && r.city, car: r && r.carrier, ac: r && r.areaCode }));
+  const s = await ev('SHT.phoneloc.lookup("18957509123")');
+  t('phoneloc 号段归属与上游示例一致', s && s.ok === true && s.province === '浙江' && s.city === '绍兴' && s.areaCode === '0575', JSON.stringify({ p: s && s.province, c: s && s.city, ac: s && s.areaCode }));
+} else {
+  const phMiss = await ev('SHT.phoneloc.lookup("13800138000")');
+  t('phoneloc.lookup 空库返回 db-missing', phMiss && phMiss.ok === false && phMiss.reason === 'db-missing', JSON.stringify(phMiss));
+}
 
 const noteOk = await ev('SHT.phoneloc.NOTE === "携号转网后归属可能已变更"');
 t('phoneloc.NOTE 文案精确', noteOk === true, String(await ev('SHT.phoneloc.NOTE')));
@@ -108,12 +127,16 @@ const scrollTail = await ev(`(function(){
 })()`);
 t('yellow 滚动到底部可看到尾部条目', String(scrollTail).indexOf('压测商家499') >= 0, String(scrollTail).slice(0, 160));
 
-// 4. 清空全部数据后仍为空库且不造假await send('Page.navigate', { url: DIST + '#/data' });
+// 4. 清空全部数据后仍为空库且不造假
+await send('Page.navigate', { url: DIST + '#/data' });
 await sleep(1500);
-await ev(`(function(){var b=Array.prototype.slice.call(document.querySelectorAll('.page button')).filter(function(x){return (x.textContent||'').trim()==='清空全部数据';})[0]; if(b) b.click(); return !!b;})()`);
-await sleep(1200);
+await ev(DIALOG_OFF);
+const clearClicked = await ev(`(function(){var b=Array.prototype.slice.call(document.querySelectorAll('.page button')).filter(function(x){return (x.textContent||'').trim()==='清空全部数据';})[0]; if(!b) return 'no-btn'; b.click(); return 'clicked';})()`);
+await sleep(1500);
 const afterClear = await ev('SHT.ipdb.lookup("8.8.8.8")');
-t('清空数据后 ipdb 仍返 db-missing', afterClear && afterClear.reason === 'db-missing', JSON.stringify(afterClear));
+t('清空数据后 ipdb 返回 db-missing', afterClear && afterClear.ok === false && afterClear.reason === 'db-missing', 'click=' + clearClicked + ' ' + JSON.stringify(afterClear).slice(0, 140));
+const afterClearPh = await ev('SHT.phoneloc.lookup("13800138000")');
+t('清空数据后 phoneloc 返回 db-missing', afterClearPh && afterClearPh.ok === false && afterClearPh.reason === 'db-missing', JSON.stringify(afterClearPh).slice(0, 140));
 
 // 5. 密码强度：8 位与长密码熵值单调
 await send('Page.navigate', { url: DIST + '#/password' });
