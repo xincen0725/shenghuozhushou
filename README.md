@@ -46,6 +46,9 @@ node cli.js name zh --count 5
 | 英文姓名 | 名+姓、中间名、性别筛选、三种风格（人名 / 账号 / 用户名）、批量导出 |
 | 中文姓名 | 单双姓、两字三字、固定中间字、避讳字、性别筛选、拼音输出 |
 | 模拟数据 | 身份证、银行卡、统一社会信用代码、MAC + 厂商、IP、端口、UA、邮箱、公司名、地址 |
+| 颜色工具 | HEX / RGB / HSL 互转、明暗色带、色板预览 |
+| 单位与进制 | 长度、重量、存储、温度换算，2–36 进制互转 |
+| 文本工具 | 大小写转换、Slug 化、行排序去重、字数统计、Lorem 占位文本 |
 
 ### 查询
 
@@ -62,8 +65,10 @@ node cli.js name zh --count 5
 
 | 页面 | 内容 |
 |---|---|
-| 编码转换 | Base64 / Base64URL / Base32 / Base58 / Hex、URL、HTML 实体、Unicode 转义、JWT 解析与签发、JSON 格式化与转 YAML、正则测试、文本 Diff、繁简转换、汉字转拼音 |
+| 编码转换 | Base64 / Base64URL / Base32 / Base58 / Hex、URL、HTML 实体、Unicode 转义、Magic 自动识别、JWT 解析与签发、JSON 格式化与转 YAML、正则测试、文本 Diff、繁简转换、汉字转拼音 |
 | 加密工具 | AES-GCM 加解密、RSA 密钥对与签验、TOTP 两步验证码、二维码生成 |
+| 时间戳换算 | Unix 秒 / 毫秒与日期时间双向换算，本地与 UTC 多格式输出 |
+| Cron 表达式 | 五段式表达式解析（含英文缩写与 7=周日），预览未来五次执行 |
 | 网段计算 | CIDR 解析、子网拆分、范围转 CIDR、CIDR 聚合、归属判断、IPv6 规范化、UA 解析 |
 | 数据管理 | 各数据源状态、导入导出、清空、运行环境自检 |
 
@@ -196,13 +201,16 @@ node tools/gen-data.mjs --phone 源文件.dat --source "数据源名称" --date 
 │  │   ├─ phoneloc.js       手机号号段解析与查询
 │  │   ├─ world.js          国家地区表与 E.164 国际号码解析
 │  │   ├─ tz.js             时区偏移与夏令时规则
+│  │   ├─ conv.js           时间戳、Cron、颜色、文本与单位换算
+│  │   ├─ magic.js          编码自动识别（Magic）
+│  │   ├─ binpack.js        归属库紧凑二进制编解码
 │  │   ├─ inflate.js        raw deflate 解压与 Base64 解码
 │  │   ├─ yellow.js         黄页双模型检索
 │  │   └─ dataio.js         本地存储与脱敏导出
 │  └─ ui/                界面层
 │     ├─ shell.js           路由、侧栏、命令面板、主题
 │     ├─ components/        表格、虚拟滚动、表单控件、二维码等
-│     └─ pages/             16 个工具页
+│     └─ pages/             21 个工具页
 ├─ data/                 数据文件与格式说明
 ├─ tools/                自检与验证脚本
 └─ build.mjs             单文件打包器
@@ -228,14 +236,14 @@ node tools/gen-data.mjs --phone 源文件.dat --source "数据源名称" --date 
 
 ```bash
 node tools/selfcheck-all.mjs        # 核心模块功能与标准向量
-node tools/route-check.mjs          # 16 个页面在 Chrome 里的渲染
+node tools/route-check.mjs          # 21 个页面在 Chrome 里的渲染
 node tools/inspect-dist.mjs         # 产物是否含外链 / ESM / eval
 node tools/registry-check.mjs       # 页面模块、构建顺序、侧栏分组是否对齐
 node tools/e2e.mjs                  # 全部页面、按钮、标签页的端到端点击测试
 node tools/verify-func.mjs          # 端到端契约：空库不造假、虚拟滚动、分类计数、ID 格式
 ```
 
-端到端测试通过 CDP 驱动 headless Chrome，逐页点击侧栏导航、全部标签页与每个按钮，断言输出内容：UUID 六个版本格式、哈希标准向量、密码六种生成器、AES 往返、TOTP 六位码、RSA 签名验签、二维码 SVG、CIDR 计算与 IPv6 压缩、国际号码 E.164 解析、时区夏令时偏移、编码 13 个面板、速查 7 个面板。共 168 项断言，同时收集页面运行时异常，任一失败即退出码 1。需要本机装有 Chrome，或设 `CHROME_PATH` 指定路径。
+端到端测试通过 CDP 驱动 headless Chrome，逐页点击侧栏导航、全部标签页与每个按钮，断言输出内容：UUID 六个版本格式、哈希标准向量、密码六种生成器、AES 往返、TOTP 六位码、RSA 签名验签、二维码 SVG、CIDR 计算与 IPv6 压缩、国际号码 E.164 解析、时区夏令时偏移、时间戳换算、Cron 解析、颜色互转、单位与进制、文本工具、Magic 识别、编码 14 个面板、速查 7 个面板。共 197 项断言，同时收集页面运行时异常，任一失败即退出码 1。需要本机装有 Chrome，或设 `CHROME_PATH` 指定路径。
 
 哈希实现全部对照 Node 的 `crypto` 模块逐字节验证：7 种算法 × 10 组输入（含空串、55/56/64 字节块边界、中文长串、1000 字节）、SHA-3 与 BLAKE2s 对照标准输出、HMAC 覆盖 6 种密钥长度。TOTP 命中 RFC 6238 附录 B 的标准向量，PBKDF2 命中标准向量，UUID v3/v5 命中 RFC 4122 附录的标准值。
 

@@ -57,6 +57,7 @@
       if (missing.length) stack.appendChild(ui.h.missingNotice(missing));
 
       var tabs = CODECS.map(function (c) { return { label: c.label, build: function () { return codecTab(c).el; } }; });
+      tabs.push({ label: 'Magic', build: function () { return ui.comp.magicBlock(); } });
       tabs.push({ label: 'JWT', build: function () { return ui.comp.jwtBlock(); } });
       tabs.push({ label: 'JSON', build: function () { return ui.comp.jsonBlock(); } });
       tabs.push({ label: '正则', build: function () { return ui.comp.regexBlock(); } });

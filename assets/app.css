@@ -796,6 +796,33 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .tz-row .grow { min-width: 0; }
 .tz-row .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
+/* 颜色工具 */
+.color-swatch {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  flex: none;
+  display: inline-block;
+}
+.color-ramp { display: flex; height: 40px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line-strong); }
+.ramp-cell { flex: 1; display: grid; place-items: center; font-size: 9.5px; color: rgba(255,255,255,.9); text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+
+/* Magic 识别 */
+.magic-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  background: var(--bg-sunken);
+}
+.magic-item + .magic-item { margin-top: 10px; }
+.magic-out {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12.5px;
+}
+
 /* 命令面板 */
 .overlay {
   position: fixed;

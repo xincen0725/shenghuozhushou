@@ -339,6 +339,46 @@ ok('splitSegments 不跨分隔符合并', JSON.stringify(splitSegments('12580138
 ok('splitSegments 处理中文分隔符', JSON.stringify(splitSegments('a，b；c、d')) === JSON.stringify(['a', 'b', 'c', 'd']), JSON.stringify(splitSegments('a，b；c、d')));
 ok('splitSegments 空输入', splitSegments('').length === 0 && splitSegments(null).length === 0, '');
 
+/* ---------- conv 时间戳/Cron/颜色/文本/单位 ---------- */
+const CV = (await import('../src/core/conv.js')).default;
+ok('conv 秒时间戳换算', (function () { const r = CV.tsFrom(1737244800, 's'); return r.ok && r.date === '2025-01-19' && r.weekday === '周日'; })(), JSON.stringify(CV.tsFrom(1737244800, 's')).slice(0, 100));
+ok('conv 毫秒时间戳换算', CV.tsFrom(1737244800000, 'ms').unixS === 1737244800, String(CV.tsFrom(1737244800000, 'ms').unixS));
+ok('conv 非法日期不静默进位', CV.tsFromDate('2026-13-01', '12:00').ok === false, '');
+ok('conv 闰日合法', CV.tsFromDate('2024-02-29', '12:00').ok === true, '');
+ok('conv cron 五字段解析', (function () { const r = CV.cronParse('*/15 9-17 * * 1-5'); return r.ok && r.fields[0].length === 4 && r.next.length === 5; })(), '');
+ok('conv cron 非法表达式报错', CV.cronParse('abc').ok === false && CV.cronParse('1 2 3').ok === false, '');
+ok('conv cron 星期 7=周日', (function () { const r = CV.cronParse('0 0 * * 7'); return r.ok && r.fields[4].indexOf(0) >= 0; })(), '');
+ok('conv 颜色 hex 转 rgb/hsl', (function () { const r = CV.colorParse('#ff7f50'); return r.ok && r.rgb === 'rgb(255, 127, 80)' && r.hsl === 'hsl(16, 100%, 66%)' && r.ramp.length === 11; })(), JSON.stringify(CV.colorParse('#ff7f50')).slice(0, 120));
+ok('conv 颜色非法输入报错', CV.colorParse('/efgxyz').ok === false, '');
+ok('conv 大小写转换', CV.caseConvert('hello world foo bar', 'camel') === 'helloWorldFooBar'
+  && CV.caseConvert('hello world', 'snake') === 'hello_world'
+  && CV.caseConvert('hello world', 'kebab') === 'hello-world', '');
+ok('conv slug 保留中文', CV.slugify('Hello 世界 foo!', '-') === 'hello-世界-foo', CV.slugify('Hello 世界 foo!', '-'));
+ok('conv 文本统计', (function () { const r = CV.textStats('你好 ab cdef\n线二\n\n段三'); return r.chinese === 6 && r.words === 8 && r.lines === 4 && r.paras === 2; })(), JSON.stringify(CV.textStats('你好 ab cdef\n线二\n\n段三')));
+ok('conv 排序自然序', CV.sortLines('b\na\nc10\nc2', 'natural') === 'a\nb\nc2\nc10', CV.sortLines('b\na\nc10\nc2', 'natural'));
+ok('conv 行去重', (function () { const r = CV.dedupeLines('a\nb\na'); return r.split('\n').length === 2; })(), '');
+ok('conv 单位换算', Math.abs(CV.convertUnit(1, 'km', 'mi', CV.unitTables.length) - 0.621371192) < 1e-9, String(CV.convertUnit(1, 'km', 'mi', CV.unitTables.length)));
+ok('conv 温度换算', CV.tempConvert(100, 'c', 'f') === 212 && CV.tempConvert(32, 'f', 'c') === 0, '');
+ok('conv 进制换算', CV.baseConvert('255', '10', '16') === 'FF' && CV.baseConvert('ff', '16', '2') === '11111111', '');
+
+/* ---------- magic 自动识别 ---------- */
+globalThis.SHT = globalThis.SHT || {};
+globalThis.SHT.conv = CV;
+/* codec 必须先于 magic 加载：magic 挂到 SHT.codec.magic，晚加载会把已挂的方法保留 */
+globalThis.SHT.codec = (await import('../src/core/codec.js')).default;
+globalThis.SHT.ui = globalThis.SHT.ui || {};
+const MG = (await import('../src/core/magic.js')).default;
+const magicResBase64 = MG('5L2g5aW9');
+ok('magic 识别 Base64', magicResBase64.ok && magicResBase64.candidates.some((c) => c.label === 'Base64' && c.decoded === '你好'), JSON.stringify(magicResBase64).slice(0, 140));
+const magicResJson = MG('{"a":1}');
+ok('magic 识别 JSON', magicResJson.ok && magicResJson.candidates.some((c) => c.label.indexOf('JSON') >= 0), JSON.stringify(magicResJson).slice(0, 140));
+const magicResTs = MG('1737244800');
+ok('magic 识别 Unix 秒时间戳', magicResTs.ok && magicResTs.candidates.some((c) => c.label.indexOf('时间戳') >= 0), JSON.stringify(magicResTs).slice(0, 140));
+const magicResPlain = MG('随便一段没有编码的文本');
+ok('magic 随机文本不给错标签', magicResPlain.ok && magicResPlain.candidates.length === 0, JSON.stringify(magicResPlain).slice(0, 120));
+const magicResHex = MG('48656c6c6f');
+ok('magic 识别 Hex', magicResHex.ok && magicResHex.candidates.some((c) => c.label === 'Hex' && c.decoded === 'Hello'), JSON.stringify(magicResHex).slice(0, 140));
+
 /* ---------- summary ---------- */
 const pass = results.filter((r) => r.pass).length;
 const fail = results.length - pass;

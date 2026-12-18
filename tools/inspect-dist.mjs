@@ -33,7 +33,7 @@ const packedFound = PACK_NAMES.filter((n) => {
 add('内联了压缩的数据块', /inlinePacked/.test(html) && packedFound.length > 0, '已压缩内联：' + packedFound.join(', '));
 add('产物含内置 inflate 解压器', /inflateRaw/.test(html) && /decodeBase64/.test(html));
 add('压缩数据块均非空', packedFound.length === PACK_NAMES.length, packedFound.length + '/' + PACK_NAMES.length);
-add('含 16 个页面模块', ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'ip', 'phone', 'world', 'timezone', 'yellow', 'codec', 'crypt', 'mock', 'netcalc', 'lookup', 'data'].every((p) => html.includes("pages." + p) || html.includes("'" + p + "'")));
+add('含 21 个页面模块', ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'text', 'color', 'convert', 'ip', 'phone', 'world', 'timezone', 'yellow', 'codec', 'crypt', 'timestamp', 'cron', 'mock', 'netcalc', 'lookup', 'data'].every((p) => html.includes("pages." + p) || html.includes("'" + p + "'")));
 
 let bad = 0;
 for (const c of checks) {

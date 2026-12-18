@@ -575,6 +575,88 @@ try {
     check('timezone', '非法日期给出提示而非静默进位', /日期|格式|错误|无效/.test(bad), bad.slice(0, 100));
   }
 
+  /* ---------- 时间戳 ---------- */
+  await go('timestamp');
+  {
+    const t = await outText();
+    check('timestamp', '默认显示当前时间戳', /Unix 秒/.test(t) && /\d{10}/.test(t), t.slice(0, 120));
+    await ev('__r.setByPh("例如 1737244800", "1737244800")');
+    await sleep(200);
+    await clickExactAndWait('换算秒', 700);
+    const conv = await outText();
+    check('timestamp', '秒转日期正确', conv.includes('2025-01-19'), conv.slice(0, 160));
+
+    await ev('__r.setByPh("YYYY-MM-DD", "2026-13-01")');
+    await sleep(150);
+    await clickExactAndWait('换算日期时间', 600);
+    const bad = await outText();
+    check('timestamp', '非法日期给出提示', /格式|无效|不正确/.test(bad), bad.slice(0, 100));
+  }
+
+  /* ---------- Cron ---------- */
+  await go('cron');
+  {
+    await ev('__r.setByPh("例如 */15 9-17 * * 1-5", "*/15 9-17 * * 1-5")');
+    await sleep(200);
+    await clickExactAndWait('解析', 700);
+    const t = await outText();
+    check('cron', '默认表达式解析出字段与执行时间', /分钟|未来 5 次/.test(t) && /\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(t), t.slice(0, 160));
+
+    await ev('__r.setByPh("例如 */15 9-17 * * 1-5", "not a cron")');
+    await sleep(150);
+    await clickExactAndWait('解析', 600);
+    const bad = await outText();
+    check('cron', '非法表达式给出提示', /字段|表示|表达式/.test(bad), bad.slice(0, 100));
+  }
+
+  /* ---------- 颜色 ---------- */
+  await go('color');
+  {
+    await ev('__r.setByPh("ff7f50", "#ff7f50")');
+    await sleep(200);
+    await clickExactAndWait('转换', 700);
+    const t = await outText();
+    check('color', 'HEX 输入得 RGB 与 HSL', t.includes('rgb(255, 127, 80)') && /hsl\(16/.test(t), t.slice(0, 160));
+    check('color', '色带渲染 11 档', (await ev('document.querySelectorAll(".ramp-cell").length')) === 11, '');
+
+    await ev('__r.setByPh("ff7f50", "rgb(10, 20, 30)")');
+    await sleep(200);
+    await clickExactAndWait('转换', 700);
+    check('color', 'RGB 输入得 HEX', /#0a141e/.test(await outText()), '');
+  }
+
+  /* ---------- convert 单位与进制 ---------- */
+  await go('convert');
+  {
+    /* input 池只含 textarea/input，select 不算：valIn=0，baseVal=1 */
+    await ev('__r.set(0, "1")');
+    await sleep(200);
+    await clickExactAndWait('换算', 500);
+    const t = await outText();
+    check('convert', '单位换算出结果', /米|公里/.test(t), t.slice(0, 140));
+
+    await ev('__r.set(1, "255")');
+    await sleep(200);
+    await clickExactAndWait('转换', 500);
+    check('convert', '十进制 255 转十六进制得 FF', /FF/.test(await outText()), '');
+  }
+
+  /* ---------- text 文本工具 ---------- */
+  await go('text');
+  {
+    await ev('__r.setByPh("粘贴要处理的文本", "Hello 世界 foo")');
+    await sleep(200);
+    await clickExactAndWait('Slug 化', 500);
+    const slug = await outText();
+    check('text', 'Slug 化转换正确', /hello-世界-foo/.test(slug), slug.slice(0, 80));
+
+    await ev('__r.setByPh("粘贴要处理的文本", "hello world")');
+    await sleep(150);
+    await clickExactAndWait('大小写转换', 500);
+    const camel = await outText();
+    check('text', 'camelCase 转换正确', /helloWorld/.test(camel), camel.slice(0, 100));
+  }
+
   /* ---------- Data ---------- */
   await go('data');
   {
@@ -591,7 +673,7 @@ try {
   await go('uuid');
   {
     const nav = await ev('(function(){var a=Array.prototype.slice.call(document.querySelectorAll(".nav-link, nav a, .sidebar a")).filter(function(x){return __r.vis(x);}); return a.length;})()');
-    check('global', '侧栏导航项存在', nav >= 16, 'links=' + nav);
+    check('global', '侧栏导航项存在', nav >= 21, 'links=' + nav);
 
     const routed = await ev('(function(){var a=Array.prototype.slice.call(document.querySelectorAll(".nav-link, nav a, .sidebar a")).filter(function(x){return __r.vis(x) && (x.textContent||"").indexOf("哈希")>=0;})[0]; if(!a) return null; a.click(); return location.hash;})()');
     await sleep(700);
@@ -610,9 +692,9 @@ try {
   }
 
   /* ---------- 全按钮遍历扫描 ---------- */
-  const ROUTES = ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'ip', 'phone',
-    'world', 'timezone',
-    'yellow', 'codec', 'crypt', 'mock', 'netcalc', 'lookup', 'data'];
+  const ROUTES = ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'text', 'color', 'convert',
+    'ip', 'phone', 'world', 'timezone', 'yellow', 'codec', 'crypt', 'timestamp', 'cron',
+    'mock', 'netcalc', 'lookup', 'data'];
   const sweep = [];
   try { await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }); } catch (e) { /* 忽略 */ }
   try { await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true }); } catch (e) { /* 忽略 */ }

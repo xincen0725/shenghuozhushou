@@ -12,9 +12,9 @@ const CHROME = process.env.CHROME_PATH || (
 );
 
 const ROUTES = [
-  'uuid', 'hash', 'password', 'name-en', 'name-zh', 'ip', 'phone',
-  'world', 'timezone',
-  'yellow', 'codec', 'crypt', 'mock', 'netcalc', 'lookup', 'data'
+  'uuid', 'hash', 'password', 'name-en', 'name-zh', 'text', 'color', 'convert',
+  'ip', 'phone', 'world', 'timezone',
+  'yellow', 'codec', 'crypt', 'timestamp', 'cron', 'mock', 'netcalc', 'lookup', 'data'
 ];
 
 const dist = path.resolve('dist', 'index.html');
