@@ -3,8 +3,8 @@
 
   var KINDS = ['biz', 'site'];
   var FIELDS = {
-    biz: ['name', 'category', 'city', 'phone', 'address', 'tags', 'desc'],
-    site: ['name', 'category', 'url', 'tags', 'desc']
+    biz: ['name', 'category', 'region', 'city', 'phone', 'address', 'tags', 'desc'],
+    site: ['name', 'category', 'region', 'url', 'tags', 'desc']
   };
   var store = { biz: null, site: null };
   var builtin = { biz: null, site: null };
@@ -35,7 +35,10 @@
     if (!raw || typeof raw !== 'object') return null;
     var name = pick(raw.name);
     if (!name) return null;
-    var item = { name: name, category: pick(raw.category), tags: normTags(raw.tags), desc: pick(raw.desc) };
+    var item = {
+      name: name, category: pick(raw.category), region: pick(raw.region),
+      tags: normTags(raw.tags), desc: pick(raw.desc)
+    };
     if (kind === 'biz') {
       item.city = pick(raw.city);
       item.phone = pick(raw.phone);
@@ -272,7 +275,7 @@
 
   function haystack(item, kind) {
     if (!item._hay) {
-      var parts = [item.name, item.category, item.desc, item.tags.join(' ')];
+      var parts = [item.name, item.category, item.region, item.desc, item.tags.join(' ')];
       if (kind === 'biz') parts.push(item.phone, item.address, item.city);
       else parts.push(item.url);
       item._hay = parts.join(' ').toLowerCase();
@@ -287,6 +290,7 @@
 
   function dictHits(item, kind, q) {
     if (q.category && item.category.indexOf(q.category) < 0) return false;
+    if (q.region && item.region !== q.region) return false;
     if (q.city) {
       if (kind !== 'biz') return false;
       if (item.city.indexOf(q.city) < 0) return false;
@@ -314,6 +318,7 @@
       var probe = {
         q: lower(q.q),
         category: pick(q.category),
+        region: pick(q.region),
         city: pick(q.city),
         tag: pick(q.tag)
       };
@@ -352,6 +357,23 @@
     });
   }
 
+  /* 区域（国家/地区）分布：供筛选下拉使用，按条目数降序 */
+  function regions(kind) {
+    return Promise.resolve().then(function () {
+      if (!isKind(kind)) return { ok: false, reason: 'invalid-kind' };
+      var items = ready(kind);
+      if (!items) return { ok: true, list: [], meta: null, loaded: false };
+      var count = new Map();
+      items.forEach(function (item) {
+        var key = item.region || '未标注';
+        count.set(key, (count.get(key) || 0) + 1);
+      });
+      var list = Array.from(count.entries()).map(function (e) { return { name: e[0], count: e[1] }; });
+      list.sort(function (a, b) { return b.count - a.count || (a.name < b.name ? -1 : 1); });
+      return { ok: true, list: list, meta: store[kind].meta };
+    });
+  }
+
   function drop(kind) {
     return Promise.resolve().then(function () {
       if (!isKind(kind)) return { ok: false, reason: 'invalid-kind' };
@@ -380,6 +402,7 @@
     load: load,
     search: search,
     categories: categories,
+    regions: regions,
     importCsv: importCsv,
     importJson: importJson,
     drop: drop,

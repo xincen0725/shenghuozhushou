@@ -1,5 +1,49 @@
 # 更新日志
 
+## 1.4.0
+
+同类工具合并到同一页面用标签切换：页面从 21 个减到 14 个，旧地址（`#/uuid`、`#/phone` 等 11 个）自动重定向到对应新页面与标签。新增 IPv6 网段计算、国际区号与货币金银换算、各国地址邮编查询。
+
+### 合并（21 页 → 14 页）
+
+| 新页面 | 标签 | 合并自 |
+|---|---|---|
+| `#/id` ID 生成 | UUID / 密码 / 加密 | uuid、password、crypt |
+| `#/name` 姓名生成 | 中文姓名 / 英文姓名 | name-zh、name-en |
+| `#/time` 时间工具 | 时间戳 / Cron / 时区 | timestamp、cron、timezone |
+| `#/ip` IP 与网段 | 归属 / IPv6 / 网段 / UA | ip、netcalc |
+| `#/world` 号码与地区 | 号码解析 / 手机归属 / 国家地区 / 货币换算 | world、phone |
+| `#/codec` 编码转换 | 哈希 + 原 14 个标签 | codec、hash |
+
+- `ui.h.tabs(items, {sync:true})`：标签切换把 `?tab=<id>` 写入地址栏（`history.replaceState`，不重挂载），刷新或分享链接保持当前标签；旧签名 `tabs(items, onChange)` 兼容保留。
+- 11 个旧地址进 shell 重定向表：`#/uuid`→`#/id?tab=uuid`、`#/password`→`#/id?tab=password`、`#/crypt`→`#/id?tab=crypt`、`#/name-en`→`#/name?tab=en`、`#/name-zh`→`#/name?tab=zh`、`#/timestamp`→`#/time?tab=timestamp`、`#/cron`→`#/time?tab=cron`、`#/timezone`→`#/time?tab=timezone`、`#/netcalc`→`#/ip?tab=calc`、`#/hash`→`#/codec?tab=hash`、`#/phone`→`#/world?tab=phone`。
+- 删除 11 个旧页面文件；`index.html` 脚本列表按 `BODY_ORDER` 重新生成。
+
+### 新增
+
+- **IPv6 网段计算**（`ip?tab=calc`）：`netcalc.js` 增加 128 位 BigInt 数学，`parseCidr` / `subnets` / `rangeToCidrs` / `aggregateCidrs` / `ipInCidr` 遇 `:` 自动分派到 v6 版本（另有 `*6` 显式变体）；v4 路径输出与改造前逐字段一致。跨族输入返回 `family-mismatch` 提示。
+- **IPv6 注册表分类**（`ip` 页 IPv6 标签与归属标签）：`ipv6Classify` 覆盖 17 条特殊段（回环、文档、6to4、NAT64、ULA、链路本地等）与 10 条 RIR 主要段，返回中文标签、所在网段与内嵌 v4；`ipdb.lookup` 对含 `:` 输入走该路径（`country` 为分类标签，`province/city/isp` 为 `—`，`meta.source` 写明“公开注册表（IANA/RIR 主要段）”）。
+- **货币与金银换算**（`world?tab=currency`，新模块 `currency.js`）：154 种 ISO 4217 法币 + 20 种加密货币 + 4 种贵金属（XAU/XAG/XPT/XPD，含成色）；克/毫克/千克/吨/常衡盎司/金衡盎司/磅/克拉互换。**不内置任何汇率**，汇率与每盎司报价都由用户手动输入；输入非法返回 `bad-rate` / `bad-amount` / `bad-price` / `bad-weight` / `unknown-currency` / `unknown-unit`。
+- **地址邮编**（新页面 `#/addr`，新模块 `addr.js`）：47 个国家和地区的邮编格式（正则+示例+当地称谓）校验、邮编识别多国匹配、按当地字段顺序的地址格式化、随机示例地址（真实常见街道与城市 + 1–999 门牌号，结果固定 `sample:true` 并标注“示例数据”）。
+- **末级邮编库**（`addr?tab=db`，`data/postcodes.json`）：中国到区县级（2,878 条，`zip\t省\t市\t区县`），英国/加拿大/荷兰到完整末级邮编，其余到城市或末级邮编，共 40 国 4,161,044 条；数据来自公开邮编数据集与公开县区级邮编统计（具体来源与日期由本地数据文件提供，不入仓库）。按邮编二分查找（GB/CA/NL 自动补空格：`SW1A1AA`→`SW1A 1AA`），按地名子串检索；整包首次查询才解压，各国块按需解码并缓存。
+- **货币换算增强**：币种下拉含法币与加密货币（170+），可任意互选（含 BTC↔ETH 这类币对币）；新增「加密货币最小单位」区：BTC↔聪、ETH↔Wei、SOL↔Lamport、XRP↔Drop 等 20 种币，`toBase` / `fromBase` / `cryptoBase` API。
+- **IP 国际区**：归属查询结果的国家/地区显示中文名 + 代码（如「美国（US）」）；号段反查新增国家/地区下拉（库内 239 国按数量排序），`ipdb.countries()` API，`ipdb.search` 支持 `cc` 精确筛选。
+- **黄页国际区域**：区域筛选从文本输入改为下拉（选项由 `yellow.regions()` 动态生成，含条目数）；示例数据从 3 国扩到 13 个区域（中国、日本、美国、英国、德国、法国、加拿大、澳大利亚、新加坡、韩国、印度、巴西、未标注），biz 52 条 / site 38 条。
+- **邮箱厂商**：`random.email({vendor})` 支持 22 家厂商（QQ / Foxmail / 163 / 126 / Yeah / 新浪 / 搜狐 / 阿里 / 139 / 189 / Gmail / Outlook / Hotmail / Yahoo / iCloud / Proton / GMX / Yandex / AOL / Zoho / Mail.ru / example.com），支持 `mixed` / `国内` / `国际` / 具体厂商 id；QQ 与 139/189 生成数字型邮箱；`random.emailDomains()` API；mock 页面新增「邮箱厂商」下拉。
+- 新增 reason 键与文案：`unknown-currency`、`unknown-unit`、`bad-amount`、`bad-rate`、`bad-weight`、`bad-price`、`unknown-country`、`bad-postcode`。
+
+### 修复
+
+- CIDR 计算结果显示：IPv6 结果不再出现空白的“广播地址 / 子网掩码 / 可用主机数”行，改为显示完整展开形式；v4 保持不变。
+- IP 页号段反查的国家下拉与黄页区域下拉：修复就地替换 `select` 时误清空 label 包装导致控件消失的问题。
+
+### 验证
+
+- 新增 `.workdocs/selftest-core-d.mjs`（203 项，含 v4 改造前基线逐字段比对）、`.workdocs/selftest-ui-a.mjs`（87 项：页面对象、三页标签切换、`?tab=` 地址同步、TOTP 计时器启停、旧路由重定向）、`.workdocs/selftest-currency-addr.mjs`（57 项：货币/贵金属/重量换算与邮编校验）。
+- 新增 `.workdocs/smoke-round2.mjs`（13 项 CDP 冒烟：末级邮编查询/检索、货币 BTC↔ETH 与最小单位、邮箱厂商、IP 国家中文名与反查筛选、黄页区域下拉筛选），13/13 通过、控制台零错误。
+- e2e 扩到断言末级邮编查询（CN 东城区 / 地名朝阳 / GB SW1A 1AA→London）、加密货币对加密货币、最小单位 1 BTC=100,000,000 聪、QQ 邮箱厂商、IP 中文国名与 US 反查、黄页多区域下拉与日本筛选；verify-func 22 项、selfcheck 140 项、inspect-dist、route-check、source-check、registry-check 全部通过。
+- 修复 `bad-input` 原因键缺失（时间戳页非法日期原先退回笼统的“操作未完成”，补上 `日期或时刻格式不正确` 文案）。
+
 ## 1.3.0
 
 参考同类开源工具的常见功能组合，新增五个工具页与 Magic 自动识别，并把新增页面的流程脚本化。优先级依据是「纯离线算法、复用现有基础设施」。

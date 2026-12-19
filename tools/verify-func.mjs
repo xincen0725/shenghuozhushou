@@ -89,7 +89,9 @@ const catCount = await ev('(function(){var b=Array.prototype.slice.call(document
 await sleep(1000);
 const saysTwo = await ev('(function(){var t=(document.querySelector(".page")||document.body).textContent; var m=t.match(/共\\s*(\\d+)\\s*条/); return m? Number(m[1]) : null;})()');
 const cardsAfter = await ev('document.querySelectorAll(".page .detail").length');
-t('yellow 制造分类计数一致', saysTwo === 2 && cardsAfter > 0 && cardsAfter < 20, '共N条=' + saysTwo + ' cards=' + cardsAfter + ' ' + JSON.stringify(catCount));
+/* 分类按钮上的数字（如 "制造6"）应等于筛选后的总数，且卡片数不为 0 也不超过可视区附近 */
+const saidCount = Number((String((catCount && catCount.label) || '').match(/\d+/g) || []).slice(-1)[0]);
+t('yellow 制造分类计数一致', saidCount > 0 && saysTwo === saidCount && cardsAfter > 0 && cardsAfter <= saidCount, '按钮=' + JSON.stringify(catCount) + ' 共N条=' + saysTwo + ' cards=' + cardsAfter);
 
 /* 大库场景：注入 500 条，确认全部可达且虚拟滚动只渲染少量节点。
    注意不能用 Page.navigate：整页重载会丢失内存中的注册数据，须在页面内切路由。 */
@@ -102,7 +104,7 @@ const injectRes = await ev(`(function(){
     return JSON.stringify(SHT.yellow.register('biz', { meta: { source: '压测', updatedAt: '2026-01-01' }, items: items }));
   } catch (e) { return 'err:' + e.message; }
 })()`);
-await ev('location.hash = "#/uuid"');
+await ev('location.hash = "#/id"');
 await sleep(600);
 await ev('location.hash = "#/yellow"');
 await sleep(1900);
@@ -139,14 +141,14 @@ const afterClearPh = await ev('SHT.phoneloc.lookup("13800138000")');
 t('清空数据后 phoneloc 返回 db-missing', afterClearPh && afterClearPh.ok === false && afterClearPh.reason === 'db-missing', JSON.stringify(afterClearPh).slice(0, 140));
 
 // 5. 密码强度：8 位与长密码熵值单调
-await send('Page.navigate', { url: DIST + '#/password' });
+await send('Page.navigate', { url: DIST + '#/id?tab=password' });
 await sleep(1500);
 const pw = await ev('(function(){try{var a=SHT.password.generate({length:8}); var b=SHT.password.generate({length:24}); return {a:a, b:b};}catch(e){return {err:e.message};}})()');
 const pwOk = pw && !pw.err;
 t('密码模块可生成', pwOk, JSON.stringify(pw).slice(0, 200));
 
 // 6. UUID 各版本格式
-await send('Page.navigate', { url: DIST + '#/uuid' });
+await send('Page.navigate', { url: DIST + '#/id?tab=uuid' });
 await sleep(1200);
 const fmt = await ev(`(function(){
   try {

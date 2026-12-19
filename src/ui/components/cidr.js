@@ -41,13 +41,24 @@
         calcSlot.appendChild(ui.h.note(ui.reason(check.reason === 'empty-result' ? 'bad-cidr' : check.reason), 'warn'));
         return;
       }
-      calcSlot.appendChild(ui.h.kv([
-        ['网络地址', res.network], ['广播地址', res.broadcast], ['子网掩码', res.mask],
-        ['前缀长度', '/' + res.prefix], ['可用主机数', res.usable],
+      var isV6 = String(res.family || '').indexOf('6') >= 0;
+      var rows = [
+        ['网络地址', res.network],
+        ['前缀长度', '/' + res.prefix],
         ['可用范围', (res.first || '') + ' – ' + (res.last || '')],
         ['地址总数', res.total],
-        ['地址族', String(res.family || '').indexOf('6') >= 0 ? 'IPv6' : 'IPv4']
-      ]));
+        ['地址族', isV6 ? 'IPv6' : 'IPv4']
+      ];
+      if (isV6) {
+        var expand = '';
+        if (ui.h.callable('netcalc.ipv6Expand')) {
+          try { expand = SHT.netcalc.ipv6Expand(res.network) || ''; } catch (e) { expand = ''; }
+        }
+        rows.splice(1, 0, ['完整展开', expand || '—']);
+      } else {
+        rows.splice(1, 0, ['广播地址', res.broadcast], ['子网掩码', res.mask], ['可用主机数', res.usable]);
+      }
+      calcSlot.appendChild(ui.h.kv(rows));
     }
 
     function split() {

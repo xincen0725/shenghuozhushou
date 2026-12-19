@@ -2,104 +2,164 @@
   "meta": {
     "source": "示例数据",
     "updatedAt": "2026-12-14",
-    "count": 14,
-    "note": "占位条目，仅用于界面与检索功能演示，不代表任何真实站点"
+    "count": 38,
+    "note": "占位条目，仅用于界面与检索功能演示，不代表任何真实站点；覆盖 12 个国际区域。"
   },
   "items": [
     {
       "id": "s0001",
       "name": "示例导航站",
       "category": "导航",
+      "region": "中国",
       "url": "https://example.invalid/nav/",
-      "tags": ["导航", "占位", "示例标签"],
+      "tags": [
+        "导航",
+        "占位",
+        "示例标签"
+      ],
       "desc": "占位条目，用于演示站点类数据的展示与检索。"
     },
     {
       "id": "s0002",
       "name": "样例文档中心",
       "category": "文档",
+      "region": "中国",
       "url": "https://example.invalid/docs/",
-      "tags": ["文档", "手册", "占位"],
+      "tags": [
+        "文档",
+        "手册",
+        "占位"
+      ],
       "desc": "占位条目，用于演示文档类站点数据。"
     },
     {
       "id": "s0003",
       "name": "示例素材库",
       "category": "素材",
+      "region": "美国",
       "url": "https://example.invalid/assets/",
-      "tags": ["素材", "图片", "占位"],
+      "tags": [
+        "素材",
+        "图片",
+        "占位"
+      ],
       "desc": "占位条目，用于演示素材类站点数据。"
     },
     {
       "id": "s0004",
       "name": "样例工具集",
       "category": "工具",
+      "region": "中国",
       "url": "https://example.invalid/tools/",
-      "tags": ["工具", "在线", "占位"],
+      "tags": [
+        "工具",
+        "在线",
+        "占位"
+      ],
       "desc": "占位条目，用于演示工具类站点数据。"
     },
     {
       "id": "s0005",
       "name": "示例社区论坛",
       "category": "社区",
+      "region": "中国",
       "url": "https://example.invalid/forum/",
-      "tags": ["社区", "讨论", "占位"],
+      "tags": [
+        "社区",
+        "讨论",
+        "占位"
+      ],
       "desc": "占位条目，用于演示社区类站点数据。"
     },
     {
       "id": "s0006",
       "name": "样例博客聚合",
       "category": "阅读",
+      "region": "日本",
       "url": "https://example.invalid/blog/",
-      "tags": ["阅读", "博客", "占位"],
+      "tags": [
+        "阅读",
+        "博客",
+        "占位"
+      ],
       "desc": "占位条目，用于演示阅读类站点数据。"
     },
     {
       "id": "s0007",
       "name": "示例图床服务",
       "category": "工具",
+      "region": "美国",
       "url": "https://example.invalid/image/",
-      "tags": ["图床", "上传", "占位"],
+      "tags": [
+        "图床",
+        "上传",
+        "占位"
+      ],
       "desc": "占位条目，用于演示工具类数据的第二条目。"
     },
     {
       "id": "s0008",
       "name": "样例天气看板",
       "category": "生活",
+      "region": "中国",
       "url": "https://example.invalid/weather/",
-      "tags": ["天气", "看板", "占位"],
+      "tags": [
+        "天气",
+        "看板",
+        "占位"
+      ],
       "desc": "占位条目，用于演示生活类站点数据。"
     },
     {
       "id": "s0009",
       "name": "示例换算工具",
       "category": "工具",
+      "region": "中国",
       "url": "https://example.invalid/convert/",
-      "tags": ["换算", "单位", "占位"],
+      "tags": [
+        "换算",
+        "单位",
+        "占位"
+      ],
       "desc": "占位条目，用于演示工具类数据的第三条目。"
     },
     {
       "id": "s0010",
       "name": "样例法规查询",
       "category": "查询",
+      "region": "中国",
       "url": "https://example.invalid/law/",
-      "tags": ["查询", "法规", "占位"],
+      "tags": [
+        "查询",
+        "法规",
+        "占位"
+      ],
       "desc": "占位条目，用于演示查询类站点数据。"
     },
     {
       "id": "s0011",
       "name": "示例表格模板",
       "category": "文档",
+      "region": "日本",
       "url": "https://example.invalid/sheet/",
-      "tags": ["模板", "表格", "占位"],
+      "tags": [
+        "模板",
+        "表格",
+        "占位"
+      ],
       "desc": "占位条目，用于演示文档类数据的第二条目。"
     },
     {
       "id": "s0012",
       "name": "样例公开课",
       "category": "学习",
+      "region": "美国",
       "url": "https://example.invalid/course/",
-      "tags": ["课程", "学习", "占位"],
+      "tags": [
+        "课程",
+        "学习",
+        "占位"
+      ],
       "desc": "占位条目，用于演示学习类站点数据。"
     },
     {
@@ -107,16 +167,338 @@
       "name": "示例订阅日历",
       "category": "生活",
       "url": "https://example.invalid/calendar/",
-      "tags": ["日历", "订阅", "占位"],
-      "desc": "占位条目，用于演示生活类数据的第二条目。"
+      "tags": [
+        "日历",
+        "订阅",
+        "占位"
+      ],
+      "desc": "占位条目，用于演示生活类数据的第二条目。",
+      "region": "未标注"
     },
     {
       "id": "s0014",
       "name": "样例文件校验",
       "category": "工具",
+      "region": "中国",
       "url": "https://example.invalid/checksum/",
-      "tags": ["校验", "摘要", "占位"],
+      "tags": [
+        "校验",
+        "摘要",
+        "占位"
+      ],
       "desc": "占位条目，用于演示工具类数据的第四条目。"
+    },
+    {
+      "id": "s0101",
+      "name": "示例中国导航站",
+      "category": "导航",
+      "region": "中国",
+      "url": "https://example.invalid/中国/1/",
+      "tags": [
+        "占位",
+        "中国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示中国区域的站点导航数据。"
+    },
+    {
+      "id": "s0102",
+      "name": "样例中国文档中心",
+      "category": "工具",
+      "region": "中国",
+      "url": "https://example.invalid/中国/2/",
+      "tags": [
+        "占位",
+        "中国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示中国区域的站点导航数据。"
+    },
+    {
+      "id": "s0103",
+      "name": "示例美国导航站",
+      "category": "文档",
+      "region": "美国",
+      "url": "https://example.invalid/美国/1/",
+      "tags": [
+        "占位",
+        "美国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示美国区域的站点导航数据。"
+    },
+    {
+      "id": "s0104",
+      "name": "样例美国文档中心",
+      "category": "社区",
+      "region": "美国",
+      "url": "https://example.invalid/美国/2/",
+      "tags": [
+        "占位",
+        "美国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示美国区域的站点导航数据。"
+    },
+    {
+      "id": "s0105",
+      "name": "示例日本导航站",
+      "category": "工具",
+      "region": "日本",
+      "url": "https://example.invalid/日本/1/",
+      "tags": [
+        "占位",
+        "日本",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示日本区域的站点导航数据。"
+    },
+    {
+      "id": "s0106",
+      "name": "样例日本文档中心",
+      "category": "阅读",
+      "region": "日本",
+      "url": "https://example.invalid/日本/2/",
+      "tags": [
+        "占位",
+        "日本",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示日本区域的站点导航数据。"
+    },
+    {
+      "id": "s0107",
+      "name": "示例英国导航站",
+      "category": "社区",
+      "region": "英国",
+      "url": "https://example.invalid/英国/1/",
+      "tags": [
+        "占位",
+        "英国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示英国区域的站点导航数据。"
+    },
+    {
+      "id": "s0108",
+      "name": "样例英国文档中心",
+      "category": "学习",
+      "region": "英国",
+      "url": "https://example.invalid/英国/2/",
+      "tags": [
+        "占位",
+        "英国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示英国区域的站点导航数据。"
+    },
+    {
+      "id": "s0109",
+      "name": "示例德国导航站",
+      "category": "阅读",
+      "region": "德国",
+      "url": "https://example.invalid/德国/1/",
+      "tags": [
+        "占位",
+        "德国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示德国区域的站点导航数据。"
+    },
+    {
+      "id": "s0110",
+      "name": "样例德国文档中心",
+      "category": "导航",
+      "region": "德国",
+      "url": "https://example.invalid/德国/2/",
+      "tags": [
+        "占位",
+        "德国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示德国区域的站点导航数据。"
+    },
+    {
+      "id": "s0111",
+      "name": "示例法国导航站",
+      "category": "学习",
+      "region": "法国",
+      "url": "https://example.invalid/法国/1/",
+      "tags": [
+        "占位",
+        "法国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示法国区域的站点导航数据。"
+    },
+    {
+      "id": "s0112",
+      "name": "样例法国文档中心",
+      "category": "文档",
+      "region": "法国",
+      "url": "https://example.invalid/法国/2/",
+      "tags": [
+        "占位",
+        "法国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示法国区域的站点导航数据。"
+    },
+    {
+      "id": "s0113",
+      "name": "示例加拿大导航站",
+      "category": "导航",
+      "region": "加拿大",
+      "url": "https://example.invalid/加拿大/1/",
+      "tags": [
+        "占位",
+        "加拿大",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示加拿大区域的站点导航数据。"
+    },
+    {
+      "id": "s0114",
+      "name": "样例加拿大文档中心",
+      "category": "工具",
+      "region": "加拿大",
+      "url": "https://example.invalid/加拿大/2/",
+      "tags": [
+        "占位",
+        "加拿大",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示加拿大区域的站点导航数据。"
+    },
+    {
+      "id": "s0115",
+      "name": "示例澳大利亚导航站",
+      "category": "文档",
+      "region": "澳大利亚",
+      "url": "https://example.invalid/澳大利亚/1/",
+      "tags": [
+        "占位",
+        "澳大利亚",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示澳大利亚区域的站点导航数据。"
+    },
+    {
+      "id": "s0116",
+      "name": "样例澳大利亚文档中心",
+      "category": "社区",
+      "region": "澳大利亚",
+      "url": "https://example.invalid/澳大利亚/2/",
+      "tags": [
+        "占位",
+        "澳大利亚",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示澳大利亚区域的站点导航数据。"
+    },
+    {
+      "id": "s0117",
+      "name": "示例新加坡导航站",
+      "category": "工具",
+      "region": "新加坡",
+      "url": "https://example.invalid/新加坡/1/",
+      "tags": [
+        "占位",
+        "新加坡",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示新加坡区域的站点导航数据。"
+    },
+    {
+      "id": "s0118",
+      "name": "样例新加坡文档中心",
+      "category": "阅读",
+      "region": "新加坡",
+      "url": "https://example.invalid/新加坡/2/",
+      "tags": [
+        "占位",
+        "新加坡",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示新加坡区域的站点导航数据。"
+    },
+    {
+      "id": "s0119",
+      "name": "示例韩国导航站",
+      "category": "社区",
+      "region": "韩国",
+      "url": "https://example.invalid/韩国/1/",
+      "tags": [
+        "占位",
+        "韩国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示韩国区域的站点导航数据。"
+    },
+    {
+      "id": "s0120",
+      "name": "样例韩国文档中心",
+      "category": "学习",
+      "region": "韩国",
+      "url": "https://example.invalid/韩国/2/",
+      "tags": [
+        "占位",
+        "韩国",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示韩国区域的站点导航数据。"
+    },
+    {
+      "id": "s0121",
+      "name": "示例印度导航站",
+      "category": "阅读",
+      "region": "印度",
+      "url": "https://example.invalid/印度/1/",
+      "tags": [
+        "占位",
+        "印度",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示印度区域的站点导航数据。"
+    },
+    {
+      "id": "s0122",
+      "name": "样例印度文档中心",
+      "category": "导航",
+      "region": "印度",
+      "url": "https://example.invalid/印度/2/",
+      "tags": [
+        "占位",
+        "印度",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示印度区域的站点导航数据。"
+    },
+    {
+      "id": "s0123",
+      "name": "示例巴西导航站",
+      "category": "学习",
+      "region": "巴西",
+      "url": "https://example.invalid/巴西/1/",
+      "tags": [
+        "占位",
+        "巴西",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示巴西区域的站点导航数据。"
+    },
+    {
+      "id": "s0124",
+      "name": "样例巴西文档中心",
+      "category": "文档",
+      "region": "巴西",
+      "url": "https://example.invalid/巴西/2/",
+      "tags": [
+        "占位",
+        "巴西",
+        "示例标签"
+      ],
+      "desc": "占位条目，用于演示巴西区域的站点导航数据。"
     }
   ]
 }

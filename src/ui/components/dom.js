@@ -133,6 +133,7 @@
     'no-national-number': '号码缺少国内号码部分',
     'no-digits': '号码里没有数字',
     'bad-date': '日期格式不正确，应为 YYYY-MM-DD 且日期真实存在',
+    'bad-input': '日期或时刻格式不正确，应为 YYYY-MM-DD 与 HH:MM:SS',
     'bad-time': '时刻格式不正确，应为 HH:MM',
     'unknown-zone': '时区名称不正确',
     'invalid-json': 'JSON 解析失败，请检查括号与引号',
@@ -173,6 +174,19 @@
     'tx-failed': '读写本地存储失败，请重试',
     'tx-abort': '本地存储操作被中断',
     'tx-error': '本地存储报错，请重试',
+    'family-mismatch': 'IPv4 与 IPv6 地址不能混在同一个计算里',
+    'unknown-currency': '未知货币代码',
+    'unknown-unit': '未知单位',
+    'bad-amount': '金额格式不正确',
+    'bad-rate': '汇率需为大于 0 的数字',
+    'bad-weight': '重量格式不正确',
+    'bad-price': '价格格式不正确',
+    'unknown-country': '未知国家或地区代码',
+    'bad-postcode': '邮编不符合该国家格式',
+    'bad-fields': 'Cron 表达式应为空格分隔的五段式',
+    'bad-field': 'Cron 表达式某一段写法不正确',
+    'too-many': '数量超出可处理上限',
+    'invalid-list': '列表内容不合法',
     'failed': '操作未完成，请检查输入后重试'
   };
 
@@ -271,11 +285,23 @@
     return box;
   };
 
-  ui.h.tabs = function (items, onChange) {
+  ui.h.tabs = function (items, opts) {
+    var onChange = typeof opts === 'function' ? opts : (opts && opts.onChange);
+    var sync = !!(opts && typeof opts === 'object' && opts.sync);
     var bar = el('div', { class: 'tabs', attrs: { role: 'tablist' } });
     var panel = el('div', { class: 'tab-panel' });
     var panels = [];
     var buttons = [];
+    function hashBase() { return String(location.hash || '').split('?')[0]; }
+    function tabParam() {
+      var q = String(location.hash || '').split('?')[1] || '';
+      var pairs = q.split('&');
+      for (var i = 0; i < pairs.length; i += 1) {
+        var kv = pairs[i].split('=');
+        if (kv[0] === 'tab') return decodeURIComponent(kv.slice(1).join('=') || '');
+      }
+      return '';
+    }
     function select(i, focus) {
       buttons.forEach(function (b, bi) {
         b.setAttribute('aria-selected', bi === i ? 'true' : 'false');
@@ -283,6 +309,12 @@
       });
       panels.forEach(function (p, pi) { p.hidden = pi !== i; });
       if (focus) buttons[i].focus();
+      if (sync && items[i] && items[i].id) {
+        var base = hashBase();
+        if (base) {
+          try { history.replaceState(null, '', base + '?tab=' + encodeURIComponent(items[i].id)); } catch (e) { /* 地址栏写入失败不影响切换 */ }
+        }
+      }
       if (onChange) onChange(i, items[i]);
     }
     items.forEach(function (it, i) {
@@ -304,7 +336,14 @@
     });
     var wrap = el('div', {}, [bar, panel]);
     wrap.selectTab = select;
-    select(0);
+    var init = 0;
+    if (sync) {
+      var want = tabParam();
+      for (var w = 0; w < items.length; w += 1) {
+        if (items[w] && items[w].id === want) { init = w; break; }
+      }
+    }
+    select(init);
     return wrap;
   };
 
@@ -381,5 +420,26 @@
       ui.download(base + '.txt', values().join('\n'));
     }, 'ghost sm'));
     return box;
+  };
+
+  var MISSING_TITLE = '库内无记录，请到数据管理导入';
+  var MISSING_DESC = '本地归属库还没有数据，导入数据文件后这里才会显示真实归属。缺失时不显示任何推测结果。';
+
+  ui.comp.dbMissing = function () {
+    return ui.h.empty({
+      title: MISSING_TITLE,
+      desc: MISSING_DESC,
+      action: ui.h.button('前往数据管理', function () { location.hash = '#/data'; }, 'primary')
+    });
+  };
+
+  ui.comp.metaNote = function (meta, unit) {
+    if (!meta) return null;
+    var parts = [];
+    if (meta.source) parts.push('数据来源：' + meta.source);
+    if (meta.updatedAt) parts.push('更新：' + meta.updatedAt);
+    if (meta.count !== undefined) parts.push((unit || '记录数') + '：' + meta.count);
+    if (!parts.length) return null;
+    return ui.h.note(parts.join(' · '));
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

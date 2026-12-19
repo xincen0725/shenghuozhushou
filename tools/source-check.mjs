@@ -43,9 +43,8 @@ await send('Page.enable');
 await send('Runtime.enable');
 await send('Network.enable');
 
-const ROUTES = ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'text', 'color', 'convert',
-  'ip', 'phone', 'world', 'timezone', 'yellow', 'codec', 'crypt', 'timestamp', 'cron',
-  'mock', 'netcalc', 'lookup', 'data'];
+const ROUTES = ['id', 'name', 'addr', 'codec', 'color', 'convert', 'data', 'ip', 'lookup',
+  'mock', 'text', 'time', 'world', 'yellow'];
 
 let bad = 0;
 console.log('源码版 index.html：' + SRC + '\n');

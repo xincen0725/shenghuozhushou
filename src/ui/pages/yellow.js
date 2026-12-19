@@ -19,7 +19,7 @@
     id: 'yellow',
     title: '本地黄页',
     group: '查询',
-    desc: '商家名录与站点导航的离线检索，可按分类、城市、标签筛选，支持导入 CSV / JSON 后本机保存。',
+    desc: '商家名录与站点导航的离线检索，可按分类、区域、城市、标签筛选，支持导入 CSV / JSON 后本机保存。',
     render: function (host) {
       var stack = ui.h.openPage(host, this);
       var missing = [];
@@ -33,6 +33,7 @@
         onChange: function (v) { ST.kind = v; ST.category = ''; ST.page = 1; refreshAll(); }
       });
       var qIn = ui.comp.field.text({ label: '关键词', placeholder: '名称、描述或标签' });
+      var regionIn = ui.comp.field.select({ label: '区域', value: '', options: [{ value: '', label: '全部区域' }] });
       var cityIn = ui.comp.field.text({ label: '城市', placeholder: '例如 杭州' });
       var tagIn = ui.comp.field.text({ label: '标签', placeholder: '例如 维修' });
       var catSlot = el('div');
@@ -41,7 +42,30 @@
       function refreshAll() {
         loadMeta();
         loadCats();
+        loadRegions();
         search();
+      }
+
+      function loadRegions() {
+        if (!ui.h.callable('yellow.regions')) return;
+        Promise.resolve(SHT.yellow.regions(ST.kind)).then(function (res) {
+          var list = ui.h.okList(res);
+          if (!list) return;
+          var cur = regionIn.get();
+          var opts = [{ value: '', label: '全部区域' }].concat(list.map(function (r) {
+            return { value: r.name, label: r.name + '（' + r.count + '）' };
+          }));
+          /* 就地替换 old select：不能清空 label 包装，否则标签文字会一起丢失 */
+          var oldSel = regionIn.input;
+          var fresh = el('select', { class: 'select' });
+          opts.forEach(function (o) { fresh.appendChild(el('option', { value: o.value, text: o.label, selected: o.value === cur })); });
+          fresh.value = cur || '';
+          fresh.addEventListener('change', function () { ST.page = 1; search(); });
+          if (oldSel && oldSel.parentNode) oldSel.parentNode.replaceChild(fresh, oldSel);
+          regionIn.input = fresh;
+          regionIn.get = function () { return fresh.value; };
+          regionIn.set = function (v) { fresh.value = v || ''; };
+        }, function () { /* 区域列表失败时保留“全部区域” */ });
       }
 
       function loadMeta() {
@@ -96,7 +120,7 @@
       function search() {
         ui.h.clear(listSlot);
         if (!ui.h.callable('yellow.search')) { listSlot.appendChild(ui.h.note('黄页模块未加载', 'warn')); return; }
-        var q = { q: qIn.get().trim(), category: ST.category || '', city: cityIn.get().trim(), tag: tagIn.get().trim() };
+        var q = { q: qIn.get().trim(), category: ST.category || '', region: regionIn.get().trim(), city: cityIn.get().trim(), tag: tagIn.get().trim() };
         /* 一次性取满上限，交给虚拟滚动渲染，避免分页来回切换 */
         q.page = 1;
         q.size = ST.size;
@@ -123,7 +147,7 @@
       }
 
       function detailCard(item) {
-        var rows = [];
+        var rows = [['区域', item.region || '']];
         if (ST.kind === 'biz') {
           if (item.city) rows.push(['城市', item.city]);
           if (item.phone) rows.push(['电话', item.phone]);
@@ -155,15 +179,15 @@
 
       var filterCard = ui.h.section({
         title: '检索',
-        desc: '分类在左侧切换，关键词、城市与标签可以同时生效。',
+        desc: '分类在左侧切换，关键词、区域、城市与标签可以同时生效。',
         body: [
           kindIn.el,
           el('div', { class: 'mt12' }, sampleBar),
-          el('div', { class: 'mt12' }, ui.h.grid([qIn.el, cityIn.el, tagIn.el])),
+          el('div', { class: 'mt12' }, ui.h.grid([qIn.el, regionIn.el, cityIn.el, tagIn.el])),
           el('div', { class: 'row mt12' }, [
             ui.h.button('检索', refresh, 'primary'),
             ui.h.button('清空条件', function () {
-              qIn.set(''); cityIn.set(''); tagIn.set('');
+              qIn.set(''); regionIn.set(''); cityIn.set(''); tagIn.set('');
               ST.category = ''; ST.page = 1; refreshAll();
             })
           ])

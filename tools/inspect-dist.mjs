@@ -21,7 +21,7 @@ add('无 eval 调用', !/\beval\s*\(/.test(html));
 add('无 new Function', !/new\s+Function\s*\(/.test(html));
 add('样式已内联', /<style>/.test(html));
 add('脚本已内联', (html.match(/<script\b/gi) || []).length === 1, (html.match(/<script\b/gi) || []).length + ' 个 script 标签');
-const PACK_NAMES = ['yellow-biz', 'yellow-site', 'ipv4', 'phone'];
+const PACK_NAMES = ['yellow-biz', 'yellow-site', 'ipv4', 'phone', 'postcodes'];
 const packedFound = PACK_NAMES.filter((n) => {
   const marker = 'packed["' + n + '"]';
   const alt = "packed['" + n + "']";
@@ -33,7 +33,8 @@ const packedFound = PACK_NAMES.filter((n) => {
 add('内联了压缩的数据块', /inlinePacked/.test(html) && packedFound.length > 0, '已压缩内联：' + packedFound.join(', '));
 add('产物含内置 inflate 解压器', /inflateRaw/.test(html) && /decodeBase64/.test(html));
 add('压缩数据块均非空', packedFound.length === PACK_NAMES.length, packedFound.length + '/' + PACK_NAMES.length);
-add('含 21 个页面模块', ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'text', 'color', 'convert', 'ip', 'phone', 'world', 'timezone', 'yellow', 'codec', 'crypt', 'timestamp', 'cron', 'mock', 'netcalc', 'lookup', 'data'].every((p) => html.includes("pages." + p) || html.includes("'" + p + "'")));
+add('含 14 个页面模块', ['id', 'name', 'addr', 'codec', 'color', 'convert', 'data', 'ip', 'lookup', 'mock', 'text', 'time', 'world', 'yellow'].every((p) => html.includes("pages." + p) || html.includes("'" + p + "'")));
+add('不再含已合并的旧页面模块', ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'netcalc', 'phone', 'crypt', 'timezone', 'timestamp', 'cron'].every((p) => !html.includes('pages.' + p + ' =') && !html.includes("pages['" + p + "'] =")));
 
 let bad = 0;
 for (const c of checks) {

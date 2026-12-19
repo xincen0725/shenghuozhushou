@@ -58,7 +58,7 @@
       FIELDS.forEach(function (f) { if (!ui.h.callable('random.' + f.fn)) missing.push('random.' + f.fn); });
       if (missing.length) stack.appendChild(ui.h.missingNotice(missing));
 
-      var st = { picked: ['idCard', 'bankCard', 'email'], count: 10 };
+      var st = { picked: ['idCard', 'bankCard', 'email'], count: 10, emailVendor: 'mixed' };
       var slot = el('div');
 
       var picks = ui.comp.field.checkboxes({
@@ -68,8 +68,27 @@
       });
       var countIn = ui.comp.field.number({ label: '数量', value: 10, min: 1, max: 200, onChange: function (v) { st.count = v; } });
 
+      function vendorOptions() {
+        var opts = [{ value: 'mixed', label: '全部厂商混合' }];
+        try {
+          var list = ui.h.callable('random.emailDomains') ? SHT.random.emailDomains() : [];
+          if (!list.length) return opts;
+          opts.push({ value: '国内', label: '国内厂商（随机）' }, { value: '国际', label: '国际厂商（随机）' });
+          list.forEach(function (d) {
+            opts.push({ value: d.id, label: d.group + ' · ' + d.zh + '（@' + d.domain + '）' });
+          });
+        } catch (e) { /* 降级为仅混合 */ }
+        return opts;
+      }
+      var emailVendorIn = ui.comp.field.select({
+        label: '邮箱厂商', value: 'mixed', options: vendorOptions(),
+        onChange: function (v) { st.emailVendor = v; }
+      });
+
       function makeOne(field) {
-        var res = SHT.random[field.fn]({});
+        var args = {};
+        if (field.id === 'email') args.vendor = st.emailVendor;
+        var res = SHT.random[field.fn](args);
         if (!res || res.ok === false) return '';
         var check = ui.h.okText(res, 'value');
         return check.ok ? check.text : '';
@@ -105,9 +124,9 @@
 
       stack.appendChild(ui.h.section({
         title: '字段与数量',
-        desc: '勾选需要的字段，一次生成多行。',
+        desc: '勾选需要的字段，一次生成多行。邮箱可按厂商选择域名（QQ / 163 / Gmail / Outlook 等），也支持混合。',
         actions: [ui.h.button('生成', run, 'primary')],
-        body: [picks.el, el('div', { class: 'mt12' }, ui.h.grid([countIn.el]))]
+        body: [picks.el, el('div', { class: 'mt12' }, ui.h.grid([countIn.el, emailVendorIn.el]))]
       }));
       stack.appendChild(ui.h.section({ title: '结果', desc: '表格可复制或导出 CSV。', body: slot }));
       stack.appendChild(idParserCard());

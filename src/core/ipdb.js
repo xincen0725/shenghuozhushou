@@ -302,10 +302,41 @@
     return !db.meta || !db.ranges.length;
   }
 
+  var V6_META = { source: '公开注册表（IANA/RIR 主要段）', updatedAt: '2024-11' };
+
+  function netcalcApi() {
+    if (root.SHT && root.SHT.netcalc && typeof root.SHT.netcalc.ipv6Classify === 'function') return root.SHT.netcalc;
+    try {
+      if (typeof require === 'function') return require('./netcalc.js');
+    } catch (e) { /* 降级：netcalc 未加载 */ }
+    return null;
+  }
+
+  function lookupV6(text) {
+    var nc = netcalcApi();
+    if (!nc) return { input: text, ok: false, reason: 'not-loaded' };
+    var info = nc.ipv6Classify(text);
+    if (!info || !info.ok) return { input: text, ok: false, reason: 'invalid-ip' };
+    return {
+      input: text,
+      ok: true,
+      ip: info.ip,
+      family: 'ipv6',
+      country: info.label,
+      province: '—',
+      city: '—',
+      isp: '—',
+      cidr: info.cidr,
+      kind: info.kind,
+      meta: { source: V6_META.source, updatedAt: V6_META.updatedAt }
+    };
+  }
+
   function lookupOne(input) {
     var text = String(input === undefined || input === null ? '' : input).trim();
     var miss = { input: text, ok: false, reason: 'invalid-ip' };
     if (!text) return miss;
+    if (text.indexOf(':') >= 0) return lookupV6(text);
     var n = ipToU32(text);
     if (n === null) return miss;
     if (isEmpty()) return { input: text, ok: false, reason: 'db-missing' };
@@ -342,6 +373,7 @@
   }
 
   function matches(rec, probe) {
+    if (probe.cc && rec.cc !== probe.cc) return false;
     if (probe.province && rec.prov.indexOf(probe.province) < 0) return false;
     if (probe.city && rec.city.indexOf(probe.city) < 0) return false;
     if (probe.isp) {
@@ -354,7 +386,7 @@
   function search(query) {
     return Promise.resolve().then(function () {
       var q = query || {};
-      var probe = { province: pick(q.province), city: pick(q.city), isp: pick(q.isp) };
+      var probe = { cc: pick(q.cc).toUpperCase(), province: pick(q.province), city: pick(q.city), isp: pick(q.isp) };
       if (isEmpty()) return { ok: true, total: 0, page: 1, size: 20, rows: [], meta: db.meta };
       var hit = db.ranges.filter(function (rec) { return matches(rec, probe); });
       var page = Math.max(1, parseInt(q.page, 10) || 1);
@@ -370,6 +402,21 @@
         };
       });
       return { ok: true, total: hit.length, page: page, size: size, rows: rows, meta: db.meta };
+    });
+  }
+
+  /* 库内国家/地区分布（供筛选下拉使用）：返回 [{cc, count}]，按数量降序 */
+  function countries() {
+    return Promise.resolve().then(function () {
+      if (isEmpty()) return { ok: true, list: [], meta: db.meta };
+      var count = Object.create(null);
+      for (var i = 0; i < db.ranges.length; i += 1) {
+        var cc = db.ranges[i].cc || '';
+        count[cc] = (count[cc] || 0) + 1;
+      }
+      var list = Object.keys(count).map(function (k) { return { cc: k, count: count[k] }; });
+      list.sort(function (a, b) { return b.count - a.count || (a.cc < b.cc ? -1 : 1); });
+      return { ok: true, list: list, meta: db.meta };
     });
   }
 
@@ -454,11 +501,23 @@
     return Promise.resolve({ ok: true });
   }
 
+  function hasV4Token(text) {
+    var list = String(text === undefined || text === null ? '' : text).split(/[\s,;，；、|]+/);
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].indexOf(':') < 0) return true;
+    }
+    return false;
+  }
+
   var ipdb = {
     load: load,
-    lookup: function (ip) { ensureInline(); return lookup(ip); },
-    batch: function (text) { ensureInline(); return batch(text); },
+    lookup: function (ip) {
+      if (String(ip === undefined || ip === null ? '' : ip).indexOf(':') < 0) ensureInline();
+      return lookup(ip);
+    },
+    batch: function (text) { if (hasV4Token(text)) ensureInline(); return batch(text); },
     search: function (q) { ensureInline(); return search(q); },
+    countries: function () { ensureInline(); return countries(); },
     importJson: function (text) { return normalizeDoc(text); },
     importCsv: importCsv,
     importBinary: importBinary,

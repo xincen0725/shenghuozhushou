@@ -375,11 +375,56 @@
     return ND;
   }
 
+  /* 各家邮箱厂商域名（公开通用域名），按 国内 / 国际 / 临时 分组 */
+  var EMAIL_DOMAINS = [
+    { id: 'qq', zh: 'QQ 邮箱', domain: 'qq.com', group: '国内', local: 'numeric' },
+    { id: 'foxmail', zh: 'Foxmail', domain: 'foxmail.com', group: '国内', local: 'name' },
+    { id: '163', zh: '网易 163', domain: '163.com', group: '国内', local: 'name' },
+    { id: '126', zh: '网易 126', domain: '126.com', group: '国内', local: 'name' },
+    { id: 'yeah', zh: '网易 Yeah', domain: 'yeah.net', group: '国内', local: 'name' },
+    { id: 'sina', zh: '新浪邮箱', domain: 'sina.com', group: '国内', local: 'name' },
+    { id: 'sohu', zh: '搜狐邮箱', domain: 'sohu.com', group: '国内', local: 'name' },
+    { id: 'aliyun', zh: '阿里邮箱', domain: 'aliyun.com', group: '国内', local: 'name' },
+    { id: '139', zh: '中国移动 139', domain: '139.com', group: '国内', local: 'numeric' },
+    { id: '189', zh: '中国电信 189', domain: '189.cn', group: '国内', local: 'numeric' },
+    { id: 'gmail', zh: 'Gmail', domain: 'gmail.com', group: '国际', local: 'name' },
+    { id: 'outlook', zh: 'Outlook / Hotmail', domain: 'outlook.com', group: '国际', local: 'name' },
+    { id: 'hotmail', zh: 'Hotmail', domain: 'hotmail.com', group: '国际', local: 'name' },
+    { id: 'yahoo', zh: 'Yahoo Mail', domain: 'yahoo.com', group: '国际', local: 'name' },
+    { id: 'icloud', zh: 'iCloud', domain: 'icloud.com', group: '国际', local: 'name' },
+    { id: 'proton', zh: 'Proton Mail', domain: 'proton.me', group: '国际', local: 'name' },
+    { id: 'gmx', zh: 'GMX', domain: 'gmx.com', group: '国际', local: 'name' },
+    { id: 'yandex', zh: 'Yandex Mail', domain: 'yandex.com', group: '国际', local: 'name' },
+    { id: 'aol', zh: 'AOL Mail', domain: 'aol.com', group: '国际', local: 'name' },
+    { id: 'zoho', zh: 'Zoho Mail', domain: 'zoho.com', group: '国际', local: 'name' },
+    { id: 'mailru', zh: 'Mail.ru', domain: 'mail.ru', group: '国际', local: 'name' },
+    { id: 'example', zh: '示例域名', domain: 'example.com', group: '保留', local: 'name' }
+  ];
+
+  function emailDomains() {
+    return EMAIL_DOMAINS.map(function (d) { return { id: d.id, zh: d.zh, domain: d.domain, group: d.group, local: d.local }; });
+  }
+
+  function emailLocal(rng, style, first, last, domain) {
+    if (style === 'numeric') {
+      /* 纯数字：QQ 邮箱 5–10 位，139/189 用 11 位手机号样式 */
+      if (domain === '139.com' || domain === '189.cn') {
+        var head = domain === '139.com' ? '139' : '189';
+        return head + digitStr(rng, 8);
+      }
+      return String(100000 + intOf(rng, 900000000)).slice(0, 5 + intOf(rng, 6));
+    }
+    var styles = [first + '.' + last, first.charAt(0) + last, first + digitStr(rng, 2), first + '_' + last, first + last];
+    return pick(rng, styles);
+  }
+
+  /* email(opts)
+     opts.vendor: 'mixed'（默认，从全部厂商随机）| '国内' | '国际' | 'QQ' 等厂商 id
+     opts.domain: 指定自定义域名（优先级高于 vendor）
+     opts.domainList: 指定候选域名单（不走内置厂商表） */
   function email(opts) {
     var o = opts || {};
     var rng = rngOf(o.seed);
-    var domain = String(o.domain || 'example.com');
-    if (!/^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(domain)) return { ok: false, reason: 'invalid-domain' };
     var nd = namesData();
     var first = 'user';
     var last = 'mail';
@@ -388,8 +433,23 @@
       first = String(pick(rng, pool)).toLowerCase();
       last = String(pick(rng, nd.enLast)).toLowerCase();
     }
-    var styles = [first + '.' + last, first.charAt(0) + last, first + digitStr(rng, 2), first + '_' + last];
-    var local = o.local ? slug(o.local) : pick(rng, styles);
+    var domain = String(o.domain || '').trim();
+    var localStyle = 'name';
+    if (!domain) {
+      var vendors = EMAIL_DOMAINS;
+      if (o.vendor && o.vendor !== 'mixed' && o.vendor !== 'all') {
+        var v = String(o.vendor).toLowerCase();
+        vendors = EMAIL_DOMAINS.filter(function (d) {
+          return d.id === v || d.domain === v || d.group === o.vendor || d.zh === o.vendor;
+        });
+        if (!vendors.length) vendors = EMAIL_DOMAINS;
+      }
+      var picked = pick(rng, vendors);
+      domain = picked.domain;
+      localStyle = picked.local;
+    }
+    if (!/^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(domain)) return { ok: false, reason: 'invalid-domain' };
+    var local = o.local ? slug(o.local) : emailLocal(rng, localStyle, first, last, domain);
     if (!local) local = 'user';
     return { ok: true, value: local + '@' + domain, local: local, domain: domain };
   }
@@ -572,6 +632,7 @@
     uscc: uscc,
     usccValid: usccValid,
     email: email,
+    emailDomains: emailDomains,
     ipv4: ipv4,
     ipv6: ipv6,
     port: port,

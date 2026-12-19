@@ -15,6 +15,7 @@ desktop.ini
 data/*.local.json
 data/ipv4.json
 data/phone.json
+data/postcodes.json
 data/*.dat
 .cache/
 exports/

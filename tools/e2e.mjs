@@ -92,7 +92,9 @@ window.__r = {
   main: function () { return document.querySelector('.page') || document.body; },
   buttons: function () {
     var self = this;
-    return Array.prototype.slice.call(this.main().querySelectorAll('button')).filter(function (b) { return self.vis(b); });
+    return Array.prototype.slice.call(this.main().querySelectorAll('button')).filter(function (b) {
+      return self.vis(b) && !b.classList.contains('tab') && !b.closest('.tabs');
+    });
   },
   btn: function (text) {
     var self = this;
@@ -135,9 +137,11 @@ window.__r = {
     return { ok: true, tag: el.tagName, ph: el.placeholder };
   },
   setByPh: function (needle, value) {
-    var el = Array.prototype.slice.call(this.main().querySelectorAll('textarea, input')).filter(function (e) {
+    var self = this;
+    var all = Array.prototype.slice.call(this.main().querySelectorAll('textarea, input')).filter(function (e) {
       return (e.placeholder || '').indexOf(needle) >= 0;
-    })[0];
+    });
+    var el = all.filter(function (e) { return self.vis(e); })[0] || all[0];
     if (!el) return { ok: false, why: '无占位符含 ' + needle + ' 的控件' };
     el.focus();
     el.value = value;
@@ -160,7 +164,9 @@ window.__r = {
   },
   cards: function () { return this.main().querySelectorAll('.detail').length; },
   firstResult: function () {
-    var el = this.main().querySelector('.result-value');
+    var self = this;
+    var els = Array.prototype.slice.call(this.main().querySelectorAll('.result-value')).filter(function (x) { return self.vis(x); });
+    var el = els[0];
     return el ? (el.textContent || '').trim() : null;
   }
 };
@@ -190,8 +196,10 @@ const outText = async () => (await ev('__r.text()')) || '';
 const outArr = async () => (await ev('__r.out()')) || [];
 
 try {
-  /* ---------- UUID ---------- */
-  await go('uuid');
+  /* ---------- UUID（id 页第一个标签） ---------- */
+  await go('id');
+  await ev('__r.tab("UUID")');
+  await sleep(400);
   {
     await clickAndWait('生成');
     const rows = await ev('__r.rows()');
@@ -210,8 +218,10 @@ try {
     }
   }
 
-  /* ---------- Hash ---------- */
-  await go('hash');
+  /* ---------- Hash（codec 哈希标签） ---------- */
+  await go('codec');
+  await ev('__r.tab("哈希")');
+  await sleep(400);
   {
     await ev('__r.set(0, "abc")');
     await sleep(200);
@@ -237,19 +247,17 @@ try {
     await ev('__r.tab("文本")');
     await sleep(300);
 
-    await ev('__r.tab("识别")');
-    await sleep(300);
-    await ev('__r.setByPh("粘贴一段摘要值", "5d41402abc4b2a76b9719d911017c592")');
+    await ev('__r.setByPh("例如 5d41402abc4b2a76b9719d911017c592", "5d41402abc4b2a76b9719d911017c592")');
     await sleep(200);
-    await clickAndWait('识别', 600);
+    await clickExactAndWait('识别', 600);
     const ti = await outText();
     check('hash', '识别 MD5 摘要', /MD5/i.test(ti), ti.slice(0, 100));
-    await ev('__r.tab("文本")');
-    await sleep(300);
   }
 
-  /* ---------- Password ---------- */
-  await go('password');
+  /* ---------- Password（id 页第二个标签） ---------- */
+  await go('id');
+  await ev('__r.tab("密码")');
+  await sleep(400);
   {
     await clickAndWait('生成');
     const t = await outText();
@@ -276,22 +284,26 @@ try {
     check('password', '弱口令比对可执行', (await outText()).length > 10, '');
   }
 
-  /* ---------- 姓名 ---------- */
-  for (const [route, label] of [['name-en', '英文姓名'], ['name-zh', '中文姓名']]) {
-    await go(route);
+  /* ---------- 姓名（name 页两标签） ---------- */
+  for (const [tabLabel, label] of [['英文姓名', '英文姓名'], ['中文姓名', '中文姓名']]) {
+    await go('name');
+    await ev('__r.tab(' + JSON.stringify(tabLabel) + ')');
+    await sleep(400);
     await clickAndWait('生成');
     const t = await outText();
     const r = await ev('__r.rows()');
-    check(route, label + '生成有结果', r > 0 && t.length > 20, 'rows=' + r + ' sample=' + t.slice(0, 60));
+    check('name', label + '生成有结果', r > 0 && t.length > 20, 'rows=' + r + ' sample=' + t.slice(0, 60));
   }
-  await go('name-zh');
+  await go('name');
+  await ev('__r.tab("中文姓名")');
+  await sleep(400);
   {
     const before = await outText();
     await ev('(function(){var boxes=__r.main().querySelectorAll("input[type=checkbox]"); if(boxes[0]){boxes[0].checked=true; boxes[0].dispatchEvent(new Event("change",{bubbles:true}));} return true;})()');
     await sleep(200);
     await clickAndWait('生成');
     const after = await outText();
-    check('name-zh', '拼音开关改变输出', /[a-z]{2,}\s*\d/.test(after) || after !== before, 'pinyin=' + /[a-z]{2,}\s*\d/.test(after));
+    check('name', '拼音开关改变输出', /[a-z]{2,}\s*\d/.test(after) || after !== before, 'pinyin=' + /[a-z]{2,}\s*\d/.test(after));
   }
 
   /* ---------- IP ---------- */
@@ -305,10 +317,13 @@ try {
     if (ipMeta > 0) {
       check('ip', 'IP 库已内联（' + ipMeta + ' 段）', true, '');
       check('ip', '查询 8.8.8.8 得真实归属', /US|美国/.test(t) && !t.includes('库内无记录'), t.slice(0, 160));
+      check('ip', '国家/地区显示中文名并带代码', t.includes('美国') && t.includes('（US）'), t.slice(0, 160));
     } else {
       check('ip', '空库查询显示库内无记录', t.includes('库内无记录'), t.slice(0, 120));
     }
 
+    await ev('__r.tab("网段")');
+    await sleep(400);
     await clickAndWait('计算网段');
     const tc = await outText();
     check('ip/netcalc', 'CIDR 计算输出网段信息', /192\.168\.1\.0\/24|可用|广播/.test(tc), tc.slice(0, 120));
@@ -328,11 +343,99 @@ try {
     await clickAndWait('聚合网段');
     check('ip/netcalc', '聚合网段有结果', (await outText()).length > 10, '');
 
+    await ev('__r.tab("归属")');
+    await sleep(400);
     await clickAndWait('反查');
     check('ip', '号段反查可执行', (await outText()).length > 5, '');
+
+    /* 反查支持按国家/地区筛选：选 US 再反查，应出现美国记录 */
+    const ccPicked = await ev('(function(){var s=Array.prototype.slice.call(__r.main().querySelectorAll("select")).filter(function(x){return __r.vis(x) && Array.prototype.some.call(x.options,function(o){return o.value==="US";});})[0]; if(!s) return false; s.value="US"; s.dispatchEvent(new Event("change",{bubbles:true})); return s.value;})()');
+    await sleep(200);
+    await clickAndWait('反查', 1200);
+    const tcc = await outText();
+    check('ip', '号段反查可按国家筛选（US）', ccPicked === 'US' && tcc.includes('美国') && tcc.includes('共 '), tcc.slice(0, 200));
+
+    await ev('__r.tab("IPv6")');
+    await sleep(400);
+    await ev('__r.setByPh("2001:0db8", "2001:0DB8:0:0:0:0:0:1")');
+    await sleep(200);
+    await clickExactAndWait('规范化', 600);
+    const nv6 = await outText();
+    check('ip', 'IPv6 规范化压缩', nv6.includes('2001:db8::1'), nv6.slice(0, 80));
+
+    await ev('__r.tab("网段")');
+    await sleep(400);
+    await ev(`(function(){
+      function setByLabel(labelText, value) {
+        var fields = Array.prototype.slice.call(__r.main().querySelectorAll('.field'));
+        for (var i = 0; i < fields.length; i += 1) {
+          var t = fields[i].querySelector('.field-label');
+          if (t && (t.textContent || '').trim() === labelText) {
+            var inp = fields[i].querySelector('input, textarea');
+            if (!inp) return false;
+            inp.focus(); inp.value = value;
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+          }
+        }
+        return false;
+      }
+      return JSON.stringify({
+        addr: setByLabel('网段或地址', '2001:db8::/32'),
+        ip: setByLabel('判断这个 IP 是否在网段内', '2001:db8::1'),
+        prefix: setByLabel('拆分为新前缀', '34')
+      });
+    })()`);
+    await sleep(200);
+    await clickAndWait('计算网段');
+    const tv6 = await outText();
+    check('ip/netcalc', 'IPv6 网段计算含展开与总数', tv6.includes('2001:0db8:0000:0000:0000:0000:0000:0000') && tv6.includes('IPv6'), tv6.slice(0, 140));
+
+    await clickAndWait('判断是否在网段内');
+    const tv6in = await outText();
+    check('ip/netcalc', 'IPv6 归属判断有结论', /在 .*之内|不在/.test(tv6in), tv6in.slice(0, 100));
+
+    await clickAndWait('拆分子网');
+    check('ip/netcalc', 'IPv6 拆分子网出 4 段', (await ev('__r.rows()')) >= 4, 'rows=' + (await ev('__r.rows()')));
+
+    await ev('__r.setByPh("10.0.0.0/9", ' + JSON.stringify("2001:db8::\n2001:db8:4000::\n2001:db8:8000::") + ')');
+    await sleep(200);
+    await clickAndWait('聚合网段');
+    const tagg6 = await outText();
+    check('ip/netcalc', 'IPv6 聚合网段有结果', /2001:db8::\/3[23]/.test(tagg6), tagg6.slice(0, 100));
+
+    await ev(`(function(){
+      function setByLabel(labelText, value) {
+        var fields = Array.prototype.slice.call(__r.main().querySelectorAll('.field'));
+        for (var i = 0; i < fields.length; i += 1) {
+          var t = fields[i].querySelector('.field-label');
+          if (t && (t.textContent || '').trim() === labelText) {
+            var inp = fields[i].querySelector('input, textarea');
+            if (!inp) return false;
+            inp.value = value;
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+            inp.dispatchEvent(new Event('change', { bubbles: true }));
+            return true;
+          }
+        }
+        return false;
+      }
+      setByLabel('网段或地址', '192.168.1.0/24');
+      setByLabel('判断这个 IP 是否在网段内', '192.168.1.20');
+      setByLabel('拆分为新前缀', '26');
+      return true;
+    })()`);
+    await sleep(200);
+
+    await ev('__r.tab("UA")');
+    await sleep(400);
+    await clickExactAndWait('解析', 600);
+    const ua = await outText();
+    check('ip', 'UA 解析出浏览器', /Chrome|Chromium|HeadlessChrome/.test(ua), ua.slice(0, 100));
   }
 
-  /* ---------- Phone ---------- */
+  /* ---------- Phone（经 REDIRECT → world?tab=phone） ---------- */
   await go('phone');
   {
     const phMeta = await ev('(function(){var m=SHT.phoneloc.meta(); return m && m.count ? m.count : 0;})()');
@@ -364,6 +467,18 @@ try {
     check('yellow', '分类筛选生效', (await ev('__r.cards()')) > 0, 'cards=' + (await ev('__r.cards()')));
 
     await clickAndWait('全部', 500);
+
+    /* 区域筛选：下拉应含多个国际区域，选日本后列表只剩日本条目 */
+    const regions = await ev('(function(){var s=Array.prototype.slice.call(__r.main().querySelectorAll("select")).filter(function(x){return __r.vis(x) && Array.prototype.some.call(x.options,function(o){return o.value==="日本";});})[0]; if(!s) return null; return Array.prototype.map.call(s.options,function(o){return o.value;}).filter(Boolean);})()');
+    check('yellow', '区域下拉含多个国际区域', !!regions && regions.includes('日本') && regions.includes('德国') && regions.length >= 8, JSON.stringify(regions));
+    const picked = await ev('(function(){var s=Array.prototype.slice.call(__r.main().querySelectorAll("select")).filter(function(x){return __r.vis(x) && Array.prototype.some.call(x.options,function(o){return o.value==="日本";});})[0]; if(!s) return false; s.value="日本"; s.dispatchEvent(new Event("change",{bubbles:true})); return true;})()');
+    await sleep(700);
+    const jpCount = await ev('(function(){var m=(document.querySelector(".page .table-count")||{}).textContent||""; return m;})()');
+    const jpCards = await ev('(function(){var t=Array.prototype.slice.call(document.querySelectorAll(".page .detail")).map(function(d){return (d.textContent||"").replace(/\\s+/g," ");}); return JSON.stringify({n:t.length, allJp: t.every(function(x){return x.indexOf("日本")>=0;}), first:t[0]?t[0].slice(0,80):""});})()');
+    const jpInfo = JSON.parse(jpCards);
+    check('yellow', '区域筛选日本生效（共 5 条且卡片均为日本）', picked === true && /共\s*5\s*条/.test(jpCount) && jpInfo.n > 0 && jpInfo.allJp === true, 'count=' + jpCount + ' cards=' + JSON.stringify(jpInfo));
+    await ev('(function(){var s=Array.prototype.slice.call(__r.main().querySelectorAll("select")).filter(function(x){return __r.vis(x) && Array.prototype.some.call(x.options,function(o){return o.value==="日本";});})[0]; if(!s) return false; s.value=""; s.dispatchEvent(new Event("change",{bubbles:true})); return true;})()');
+    await sleep(500);
 
     await ev('__r.tab("站点导航")');
     await sleep(800);
@@ -408,8 +523,10 @@ try {
     check('codec', '正则面板可用', (await outText()).length > 20, '');
   }
 
-  /* ---------- Crypt ---------- */
-  await go('crypt');
+  /* ---------- Crypt（id 页第三个标签） ---------- */
+  await go('id');
+  await ev('__r.tab("加密")');
+  await sleep(400);
   {
     await ev('__r.setByPh("要加密的文本", "hello 世界")');
     await ev('__r.setByPh("用于派生密钥的口令", "pass123")');
@@ -461,28 +578,16 @@ try {
     await clickAndWait('解析', 600);
     const mp = await outText();
     check('mock', '身份证解析输出', /男|女|1990|校验通过/.test(mp), mp.slice(0, 140));
+
+    /* 邮箱厂商：选 QQ 邮箱生成，应出现 @qq.com */
+    await ev('(function(){var s=Array.prototype.slice.call(__r.main().querySelectorAll("select")).filter(function(x){return __r.vis(x) && Array.prototype.some.call(x.options,function(o){return o.value==="qq";});})[0]; if(!s) return false; s.value="qq"; s.dispatchEvent(new Event("change",{bubbles:true})); return true;})()');
+    await sleep(200);
+    await clickAndWait('生成', 800);
+    const tq = await outText();
+    check('mock', '邮箱厂商可选 QQ 邮箱（@qq.com）', tq.includes('@qq.com'), tq.slice(0, 160));
   }
 
-  /* ---------- Netcalc ---------- */
-  await go('netcalc');
-  {
-    await clickAndWait('计算网段');
-    check('netcalc', '计算网段', /192\.168\.1\.0/.test(await outText()), '');
-    await clickAndWait('判断是否在网段内');
-    check('netcalc', '归属判断', /是|否|在/.test(await outText()), '');
-    await clickAndWait('拆分子网');
-    check('netcalc', '拆分子网', (await ev('__r.rows()')) >= 4, 'rows=' + (await ev('__r.rows()')));
-    await clickAndWait('起止地址转 CIDR');
-    check('netcalc', '起止 192.168.1.0-63 转 /26', /\/26/.test(await outText()), '');
-    await ev('__r.setByPh("2001:0db8", "2001:0DB8:0:0:0:0:0:1")');
-    await sleep(200);
-    await clickAndWait('规范化');
-    const nv6 = await outText();
-    check('netcalc', 'IPv6 规范化压缩', nv6.includes('2001:db8::1'), nv6.slice(0, 80));
-    await clickAndWait('解析');
-    const ua = await outText();
-    check('netcalc', 'UA 解析出浏览器', /Chrome|Chromium/.test(ua), ua.slice(0, 100));
-  }
+  /* ---------- 注意：原独立 netcalc 段已并入 IP 页「网段」标签，见上方 ip/netcalc 检查 ---------- */
 
   /* ---------- Lookup ---------- */
   await go('lookup');
@@ -509,24 +614,9 @@ try {
     check('lookup', '车牌 京A 归属北京', (await outText()).includes('北京'), '');
   }
 
-  /* ---------- World 国际区号 ---------- */
+  /* ---------- World 号码与地区（三标签） ---------- */
   await go('world');
   {
-    const t = await outText();
-    check('world', '页面列出国家容量', /249/.test(t), t.slice(0, 80));
-    check('world', '渲染国家表格', (await ev('__r.rows()')) >= 200, 'rows=' + (await ev('__r.rows()')));
-
-    await ev('__r.setByPh("国家名、英文名、ISO 代码", "日本")');
-    await sleep(200);
-    await clickExactAndWait('检索', 700);
-    const jp = await outText();
-    check('world', '搜索日本命中', jp.includes('日本') && jp.includes('+81'), jp.slice(0, 100));
-
-    await ev('__r.setByPh("国家名、英文名、ISO 代码", "USA")');
-    await sleep(200);
-    await clickExactAndWait('检索', 700);
-    check('world', '三字码 USA 命中美国', (await outText()).includes('美国'), '');
-
     await ev('__r.setByPh("例如 +8613800138000", "+8613800138000")');
     await sleep(200);
     await clickExactAndWait('解析', 700);
@@ -545,10 +635,147 @@ try {
     await clickExactAndWait('解析', 700);
     const p3 = await ev('(function(){var n=__r.main().querySelectorAll(".note"); return Array.prototype.slice.call(n).map(function(x){return x.textContent.trim();}).join(" | ");})()') || '';
     check('world', '未知国家码给出明确提示', /识别不出国家区号|区号/.test(p3), 'input=' + setOk + ' note=' + String(p3).slice(0, 120));
+
+    await ev('__r.tab("国家地区")');
+    await sleep(500);
+    const cnt = await ev('(function(){var p=__r.main().querySelector(".table-count"); return p? p.textContent : "";})()') || '';
+    check('world', '页面列出国家容量', /249/.test(cnt), cnt);
+    check('world', '国家列表虚拟滚动渲染', (await ev('document.querySelectorAll(".world-row").length')) >= 3, 'rows=' + (await ev('document.querySelectorAll(".world-row").length')));
+
+    await ev('(function(){var d=__r.main().querySelector("details"); if(d){d.open=true;} return true;})()');
+    await sleep(400);
+    check('world', '展开表格渲染全部国家', (await ev('__r.rows()')) >= 200, 'rows=' + (await ev('__r.rows()')));
+
+    await ev('__r.setByPh("国家名、英文名、ISO 代码", "日本")');
+    await sleep(200);
+    await clickExactAndWait('检索', 700);
+    const jp = await outText();
+    check('world', '搜索日本命中', jp.includes('日本') && jp.includes('+81'), jp.slice(0, 100));
+
+    await ev('__r.setByPh("国家名、英文名、ISO 代码", "USA")');
+    await sleep(200);
+    await clickExactAndWait('检索', 700);
+    check('world', '三字码 USA 命中美国', (await outText()).includes('美国'), '');
+
+    /* 货币换算标签 */
+    await ev('__r.tab("货币换算")');
+    await sleep(500);
+    await ev('__r.setByPh("例如 100", "100")');
+    await ev('__r.setByPh("例如 0.14", "0.14")');
+    await sleep(200);
+    await clickExactAndWait('换算', 600);
+    const cur = await outText();
+    check('world', '货币换算按手输汇率出结果', cur.includes('$ 14.00') || cur.includes('14.00'), cur.slice(0, 160));
+
+    await ev('__r.setByPh("例如 0.14", "0")');
+    await sleep(200);
+    await clickExactAndWait('换算', 600);
+    const curBad = await outText();
+    check('world', '汇率为 0 时给出提示', /汇率/.test(curBad), curBad.slice(0, 100));
+
+    /* 加密货币对加密货币：BTC → ETH，手输汇率 15 */
+    await ev(`(function(){
+      function setSel(labelText, value) {
+        var fields = Array.prototype.slice.call(__r.main().querySelectorAll('.field'));
+        for (var i = 0; i < fields.length; i += 1) {
+          var t = fields[i].querySelector('.field-label');
+          if (t && (t.textContent || '').trim() === labelText) {
+            var s = fields[i].querySelector('select');
+            if (!s) return false;
+            s.value = value;
+            s.dispatchEvent(new Event('change', { bubbles: true }));
+            return s.value === value;
+          }
+        }
+        return false;
+      }
+      return JSON.stringify({ from: setSel('从（法币 / 加密货币）', 'BTC'), to: setSel('到（法币 / 加密货币）', 'ETH') });
+    })()`);
+    await ev('__r.setByPh("例如 100", "2")');
+    await ev('__r.setByPh("例如 0.14", "15")');
+    await sleep(200);
+    await clickExactAndWait('换算', 600);
+    const curCrypto = await outText();
+    check('world', '加密货币对加密货币换算（BTC→ETH）', curCrypto.includes('BTC') && curCrypto.includes('ETH') && curCrypto.includes('30'), curCrypto.slice(0, 200));
+
+    /* 最小单位：1 BTC = 100000000 聪 */
+    await clickExactAndWait('转最小单位', 700);
+    const base = await outText();
+    check('world', 'BTC 转最小单位（聪）', base.includes('100,000,000') || base.includes('100000000'), base.slice(0, 160));
+
+    await ev('__r.setByPh("例如 10", "10")');
+    await ev('__r.setByPh("例如 2000（手输）", "2000")');
+    await sleep(200);
+    await clickExactAndWait('估值', 600);
+    const mt = await outText();
+    check('world', '贵金属估值按盎司报价折算', mt.includes('ozt') && /642\.|641\./.test(mt), mt.slice(0, 160));
+
+    await ev('__r.setByPh("例如 1", "1")');
+    await sleep(200);
+    await clickExactAndWait('换算重量', 600);
+    const wt = await outText();
+    check('world', '金衡盎司转克为 31.1034768', wt.includes('31.103'), wt.slice(0, 120));
   }
 
-  /* ---------- Timezone 时区 ---------- */
-  await go('timezone');
+  /* ---------- addr 地址邮编页 ---------- */
+  await go('addr');
+  {
+    await ev('__r.setByPh("输入邮编，例如 100000", "100000")');
+    await sleep(200);
+    await clickExactAndWait('校验', 600);
+    const t1 = await outText();
+    check('addr', '中国邮编校验通过', /符合/.test(t1), t1.slice(0, 120));
+
+    await ev('__r.setByPh("输入邮编，例如 100000", "10000")');
+    await sleep(200);
+    await clickExactAndWait('校验', 600);
+    const t2 = await outText();
+    check('addr', '不足 6 位给出不合规提示', /不符合|不正确/.test(t2), t2.slice(0, 120));
+
+    await ev('__r.setByPh("输入邮编，例如 100000", "100000")');
+    await sleep(200);
+    await clickExactAndWait('识别国家', 600);
+    check('addr', '识别邮编可匹配多国', /匹配/.test(await outText()), '');
+
+    await ev('__r.tab("地址格式化")');
+    await sleep(400);
+    await clickExactAndWait('生成示例地址', 600);
+    const t3 = await outText();
+    check('addr', '示例地址含街道与门牌号', /号/.test(t3) || /\d/.test(t3), t3.slice(0, 160));
+    check('addr', '示例地址标注示例数据', t3.includes('示例数据'), '');
+
+    await ev('__r.tab("末级邮编")');
+    await sleep(400);
+    await ev('__r.setByPh("输入末级邮编", "100010")');
+    await sleep(200);
+    await clickExactAndWait('查地名', 900);
+    const t5 = await outText();
+    check('addr', '末级邮编查得东城区', t5.includes('东城区'), t5.slice(0, 160));
+
+    await ev('__r.setByPh("省 / 市 / 区县", "朝阳")');
+    await sleep(200);
+    await clickExactAndWait('检索邮编', 900);
+    const t6 = await outText();
+    check('addr', '地名检索邮编命中朝阳区', /朝阳/.test(t6) && /100020/.test(t6), t6.slice(0, 160));
+
+    await ev('__r.setByPh("输入末级邮编", "SW1A 1AA")');
+    await sleep(200);
+    await ev('(function(){var s=Array.prototype.slice.call(__r.main().querySelectorAll("select")).filter(function(x){return __r.vis(x) && Array.prototype.some.call(x.options,function(o){return o.value==="GB";});})[0]; if(!s) return false; s.value="GB"; s.dispatchEvent(new Event("change",{bubbles:true})); return true;})()');
+    await sleep(200);
+    await clickExactAndWait('查地名', 900);
+    const t7 = await outText();
+    check('addr', '英国末级邮编 SW1A 1AA 查得 London', t7.includes('London'), t7.slice(0, 160));
+
+    await ev('__r.tab("规则表")');
+    await sleep(400);
+    const t4 = await outText();
+    check('addr', '规则表列出多国邮编规则', /共\s*\d+\s*个/.test(t4) && /100000/.test(t4), t4.slice(0, 140));
+  }
+
+  /* ---------- Timezone 时区（time 页第三标签） ---------- */
+  await go('time');
+  await ev('__r.tab("时区")');
+  await sleep(400);
   {
     const t = await outText();
     check('timezone', '页面列出时区容量', /7[0-9]/.test(t), t.slice(0, 80));
@@ -575,8 +802,10 @@ try {
     check('timezone', '非法日期给出提示而非静默进位', /日期|格式|错误|无效/.test(bad), bad.slice(0, 100));
   }
 
-  /* ---------- 时间戳 ---------- */
-  await go('timestamp');
+  /* ---------- 时间戳（time 页第一标签） ---------- */
+  await go('time');
+  await ev('__r.tab("时间戳")');
+  await sleep(400);
   {
     const t = await outText();
     check('timestamp', '默认显示当前时间戳', /Unix 秒/.test(t) && /\d{10}/.test(t), t.slice(0, 120));
@@ -593,8 +822,10 @@ try {
     check('timestamp', '非法日期给出提示', /格式|无效|不正确/.test(bad), bad.slice(0, 100));
   }
 
-  /* ---------- Cron ---------- */
-  await go('cron');
+  /* ---------- Cron（time 页第二标签） ---------- */
+  await go('time');
+  await ev('__r.tab("Cron")');
+  await sleep(400);
   {
     await ev('__r.setByPh("例如 */15 9-17 * * 1-5", "*/15 9-17 * * 1-5")');
     await sleep(200);
@@ -670,14 +901,14 @@ try {
   }
 
   /* ---------- 全局 ---------- */
-  await go('uuid');
+  await go('id');
   {
     const nav = await ev('(function(){var a=Array.prototype.slice.call(document.querySelectorAll(".nav-link, nav a, .sidebar a")).filter(function(x){return __r.vis(x);}); return a.length;})()');
-    check('global', '侧栏导航项存在', nav >= 21, 'links=' + nav);
+    check('global', '侧栏导航项存在', nav >= 14, 'links=' + nav);
 
-    const routed = await ev('(function(){var a=Array.prototype.slice.call(document.querySelectorAll(".nav-link, nav a, .sidebar a")).filter(function(x){return __r.vis(x) && (x.textContent||"").indexOf("哈希")>=0;})[0]; if(!a) return null; a.click(); return location.hash;})()');
+    const routed = await ev('(function(){var a=Array.prototype.slice.call(document.querySelectorAll(".nav-link, nav a, .sidebar a")).filter(function(x){return __r.vis(x) && (x.textContent||"").indexOf("编码转换")>=0;})[0]; if(!a) return null; a.click(); return location.hash;})()');
     await sleep(700);
-    check('global', '点击侧栏可切换页面', routed && routed.indexOf('hash') >= 0, 'hash=' + routed);
+    check('global', '点击侧栏可切换页面', routed && routed.indexOf('codec') >= 0, 'hash=' + routed);
 
     const themeBefore = await ev('document.documentElement.getAttribute("data-theme") || document.body.className');
     await ev('(function(){var b=document.querySelector(".theme-btn, .sht-theme-btn"); if(b){b.click(); return true;} return false;})()');
@@ -691,10 +922,9 @@ try {
     check('global', '命令面板可打开', palette === true && paletteOpen === true, 'open=' + paletteOpen);
   }
 
-  /* ---------- 全按钮遍历扫描 ---------- */
-  const ROUTES = ['uuid', 'hash', 'password', 'name-en', 'name-zh', 'text', 'color', 'convert',
-    'ip', 'phone', 'world', 'timezone', 'yellow', 'codec', 'crypt', 'timestamp', 'cron',
-    'mock', 'netcalc', 'lookup', 'data'];
+  /* ---------- 全按钮遍历扫描（14 页） ---------- */
+  const ROUTES = ['id', 'name', 'addr', 'codec', 'color', 'convert', 'data', 'ip', 'lookup',
+    'mock', 'text', 'time', 'world', 'yellow'];
   const sweep = [];
   try { await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }); } catch (e) { /* 忽略 */ }
   try { await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true }); } catch (e) { /* 忽略 */ }
@@ -726,19 +956,19 @@ try {
       };
       if (!(await enter())) { missed.push('tab:' + pane); continue; }
 
-      if (route === 'ip') {
+      if (route === 'ip' && pane === '归属') {
         await ev('__r.setByPh("203.0.113.10", "8.8.8.8")');
         await sleep(150);
         await ev('__r.clickExact("查询")');
         await sleep(800);
       }
-      if (route === 'phone') {
-        await ev('__r.setByPh("13800138000", "13800138000")');
+      if (route === 'world' && pane === '手机归属') {
+        await ev('__r.setByPh("例如 13800138000", "13800138000")');
         await sleep(150);
         await ev('__r.clickExact("查询")');
         await sleep(800);
       }
-      if (route === 'uuid') {
+      if (route === 'id' && pane === 'UUID') {
         await ev('__r.clickExact("生成")');
         await sleep(600);
       }

@@ -8,29 +8,41 @@
   var el = function (t, p, k) { return ui.h.el(t, p, k); };
 
   var GROUPS = [
-    { name: '生成', ids: ['uuid', 'password', 'name-en', 'name-zh', 'mock', 'color', 'convert', 'text'] },
-    { name: '查询', ids: ['ip', 'phone', 'world', 'timezone', 'yellow', 'lookup'] },
-    { name: '编解码', ids: ['hash', 'codec', 'crypt', 'timestamp', 'cron'] },
-    { name: '数据', ids: ['netcalc', 'data'] }
+    { name: '生成', ids: ['id', 'name', 'mock', 'color', 'convert', 'text'] },
+    { name: '查询', ids: ['ip', 'world', 'addr', 'yellow', 'lookup'] },
+    { name: '编解码', ids: ['codec', 'time'] },
+    { name: '数据', ids: ['data'] }
   ];
 
-  var FALLBACK = { uuid: ['UUID 生成', '批量生成通用唯一标识与短 ID'],
-    hash: ['哈希摘要', '多算法摘要、HMAC 与哈希识别'], password: ['密码生成', '强随机密码、口令短语与强度评估'],
-    'name-en': ['英文姓名', '英文人名与账号名批量生成'], 'name-zh': ['中文姓名', '常见字中文姓名批量生成'],
+  var FALLBACK = {
+    id: ['ID 生成', 'UUID、密码与加密工具'],
+    name: ['姓名生成', '中英文姓名批量生成'],
+    time: ['时间工具', '时间戳换算、Cron 与时区'],
     mock: ['模拟数据', '身份证、银行卡等合规测试数据'],
     color: ['颜色工具', 'HEX/RGB/HSL 互转与明暗色带'],
     convert: ['单位与进制', '长度、重量、存储、温度换算与进制互转'],
     text: ['文本工具', '大小写、Slug、排序去重、统计与占位文本'],
-    ip: ['IP 归属查询', '按本地数据查 IP 归属与网段'],
-    phone: ['手机号归属', '号段归属、区号与号码类型'],
-    world: ['国际区号', '国家地区、国际区号与 E.164 解析'],
-    timezone: ['时区换算', '世界时钟、跨时区时刻换算'],
+    ip: ['IP 归属查询', 'IP 归属、IPv6、UA 与网段计算'],
+    world: ['号码与地区', '国际号码解析、手机归属、国家地区与货币换算'],
+    addr: ['地址邮编', '各国地址结构、邮编校验与示例'],
     yellow: ['本地黄页', '商家名录与站点导航的离线检索'],
-    lookup: ['速查表', '状态码、MIME、端口、区号等速查'], codec: ['编码转换', 'Base64、URL、JSON、正则与文本比对'],
-    crypt: ['加密工具', 'AES、RSA、TOTP 与二维码'],
-    timestamp: ['时间戳换算', 'Unix 秒/毫秒与日期时间双向换算'],
-    cron: ['Cron 表达式', '解析五段式 cron 并预览执行时间'],
-    netcalc: ['网段计算', 'CIDR 换算、拆分、聚合'], data: ['数据管理', '本地数据导入导出与环境自检'] };
+    lookup: ['速查表', '状态码、MIME、端口、区号等速查'],
+    codec: ['编码转换', 'Base64、URL、JSON、哈希、正则与文本比对'],
+    data: ['数据管理', '本地数据导入导出与环境自检'] };
+
+  var REDIRECT = {
+    uuid: { id: 'id', tab: 'uuid' },
+    password: { id: 'id', tab: 'password' },
+    crypt: { id: 'id', tab: 'crypt' },
+    'name-en': { id: 'name', tab: 'en' },
+    'name-zh': { id: 'name', tab: 'zh' },
+    timestamp: { id: 'time', tab: 'timestamp' },
+    cron: { id: 'time', tab: 'cron' },
+    timezone: { id: 'time', tab: 'timezone' },
+    netcalc: { id: 'ip', tab: 'calc' },
+    hash: { id: 'codec', tab: 'hash' },
+    phone: { id: 'world', tab: 'phone' }
+  };
 
   function THEME_KEY() { return 'sht-theme'; }
 
@@ -307,6 +319,11 @@
     var pages = refs.pages;
     var meta = pages.filter(function (p) { return p.id === route; })[0];
     if (!meta) {
+      var rd = REDIRECT[route];
+      if (rd && pages.some(function (p) { return p.id === rd.id; })) {
+        location.hash = '#/' + rd.id + (rd.tab ? '?tab=' + rd.tab : '');
+        return;
+      }
       var first = pages[0];
       location.hash = '#/' + first.id;
       return;
