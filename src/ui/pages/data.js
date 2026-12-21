@@ -150,9 +150,20 @@
         if (!ui.h.callable('dataio.exportAll')) { ui.toast('导出模块未加载', 'bad'); return; }
         Promise.resolve(SHT.dataio.exportAll()).then(function (res) {
           var json = res && typeof res === 'object' ? res.json : res;
-          if (!json) { ui.toast('没有可导出的数据', 'bad'); return; }
-          ui.download('toolbox-backup.json', String(json), 'application/json');
-          ui.toast('已导出备份');
+          var doc = null;
+          try { doc = json ? JSON.parse(json) : null; } catch (e) { doc = null; }
+          if (!doc || typeof doc !== 'object') { ui.toast('没有可导出的数据', 'bad'); return; }
+          /* 黄页数据不在 dataio 键值库里，导出时并入备份；IP/手机号大库体积过大，不进备份 */
+          if (ui.h.callable('yellow.exportDoc')) {
+            try {
+              doc.yellow = {
+                biz: SHT.yellow.exportDoc('biz'),
+                site: SHT.yellow.exportDoc('site')
+              };
+            } catch (e) { /* 黄页导出失败不阻塞其余数据备份 */ }
+          }
+          ui.download('toolbox-backup.json', JSON.stringify(doc), 'application/json');
+          ui.toast('已导出备份（黄页数据已并入）');
         }, function () { ui.toast(ui.reason('failed'), 'bad'); });
       }
 
@@ -161,10 +172,30 @@
         ui.pickFile('.json,application/json', function (file, text) {
           Promise.resolve(SHT.dataio.importAll(text)).then(function (res) {
             if (res && res.ok === false) { ui.toast(ui.reason(res.reason), 'bad'); return; }
-            ui.toast('已从 ' + file.name + ' 导入');
+            var yellowDone = restoreYellow(text);
+            ui.toast(yellowDone
+              ? '已从 ' + file.name + ' 导入（黄页数据已恢复）'
+              : '已从 ' + file.name + ' 导入');
             refresh();
           }, function () { ui.toast(ui.reason('failed'), 'bad'); });
         });
+      }
+
+      function restoreYellow(text) {
+        var doc = null;
+        try { doc = JSON.parse(text); } catch (e) { return false; }
+        if (!doc || typeof doc !== 'object' || !doc.yellow) return false;
+        if (!ui.h.callable('yellow.register')) return false;
+        var ok = 0;
+        ['biz', 'site'].forEach(function (kind) {
+          var part = doc.yellow[kind];
+          if (!part || !Array.isArray(part.items)) return;
+          try {
+            var r = SHT.yellow.register(kind, { meta: part.meta, items: part.items });
+            if (!r || r.ok !== false) ok += 1;
+          } catch (e) { /* 单个数据集失败不阻塞另一个 */ }
+        });
+        return ok > 0;
       }
 
       function dropAll() {
@@ -185,12 +216,12 @@
 
       function importOne(lib) {
         var isYellow = lib.id.indexOf('yellow') === 0;
-        var json = ui.h.callable('dataio.save');
         ui.pickFile('.json,application/json,.csv,text/csv', function (file, text) {
           if (isYellow) {
             var kind = file.name.toLowerCase().indexOf('.csv') >= 0 ? 'csv' : 'json';
             var fn = kind === 'csv' ? 'importCsv' : 'importJson';
             if (!ui.h.callable('yellow.' + fn)) { ui.toast('导入模块未加载', 'bad'); return; }
+            ui.toast('正在解析 ' + file.name + '…');
             Promise.resolve(SHT.yellow[fn](lib.arg, text)).then(function (res) {
               if (res && res.ok === false) { ui.toast(ui.reason(res.reason), 'bad'); return; }
               ui.toast('新增 ' + (res.added || 0) + ' 条');
@@ -198,11 +229,19 @@
             }, function () { ui.toast(ui.reason('failed'), 'bad'); });
             return;
           }
-          if (!json) { ui.toast('存储模块未加载', 'bad'); return; }
-          var payload;
-          try { payload = JSON.parse(text); } catch (e) { ui.toast(ui.reason('bad-json'), 'bad'); return; }
-          Promise.resolve(SHT.dataio.save(lib.id, payload)).then(function () {
-            ui.toast('已保存 ' + lib.label);
+          /* IP/手机号库直接喂给对应模块；不走 dataio，避免几十 MB 塞进 localStorage */
+          var mod = lib.id === 'ipv4' ? 'ipdb' : 'phoneloc';
+          var isCsv = file.name.toLowerCase().indexOf('.csv') >= 0;
+          var call;
+          if (isCsv && SHT[mod] && typeof SHT[mod].importCsv === 'function') call = SHT[mod].importCsv(text, file.name);
+          else call = SHT[mod] && typeof SHT[mod].importJson === 'function' ? SHT[mod].importJson(text, file.name) : null;
+          if (!call) { ui.toast('导入通道未加载', 'bad'); return; }
+          ui.toast('正在解析 ' + file.name + '…');
+          Promise.resolve(call).then(function (res) {
+            if (res && res.ok === false) { ui.toast(ui.reason(res.reason), 'bad'); return; }
+            var meta = (res && res.meta) || {};
+            var n = meta.count !== undefined ? meta.count : (res && res.ranges ? res.ranges.length : undefined);
+            ui.toast('已导入 ' + lib.label + (n !== undefined ? '：' + n + ' 条' : ''));
             refresh();
           }, function () { ui.toast(ui.reason('failed'), 'bad'); });
         });
@@ -221,12 +260,12 @@
       }));
       stack.appendChild(ui.h.section({
         title: '导入数据',
-        desc: 'IP 与手机号库需为标准 JSON；黄页支持 CSV 与 JSON。文件只在本机浏览器内读取。',
+        desc: 'IP 与手机号库需为标准 JSON；黄页支持 CSV 与 JSON。文件只在本机浏览器内读取；导入内容保存在本次会话内存中，刷新页面后需重新导入或从备份恢复。',
         body: importBar
       }));
       stack.appendChild(ui.h.section({
         title: '备份与清理',
-        desc: '备份导出不含任何密钥。清空操作不可撤销。',
+        desc: '备份导出不含任何密钥；备份包含黄页数据与键值设置，IP 与手机号大库体积过大不进备份，可在导入页重新载入。清空操作不可撤销。',
         body: ioSlot
       }));
       stack.appendChild(ui.h.section({

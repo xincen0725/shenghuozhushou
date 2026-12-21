@@ -307,24 +307,72 @@
     return { code: item.code, zh: item.zh, base: b.id, baseZh: b.zh, exp: b.exp };
   }
 
+  /* 精确整数换算：字符串解析成定点数，避开 1.005*1e8 这类浮点误差 */
+  function parseScaled(text, exp) {
+    var s = String(text === null || text === undefined ? '' : text).trim().replace(/,/g, '');
+    if (!s) return null;
+    if (!/^\d+(\.\d+)?$/.test(s)) return null;
+    var parts = s.split('.');
+    var fracFull = parts[1] || '';
+    /* 超出最小单位精度的小数若含非零数字则拒绝，避免静默截断出错账 */
+    if (fracFull.length > exp && /[^0]/.test(fracFull.slice(exp))) return null;
+    var frac = fracFull.slice(0, exp);
+    var whole = parts[0].replace(/^0+(?=\d)/, '');
+    var mant = (whole + frac).replace(/^0+(?=\d)/, '');
+    try {
+      var big = BigInt(mant || '0');
+      return big * 10n ** BigInt(exp - frac.length);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function scaleText(big, exp) {
+    var neg = big < 0n;
+    var s = (neg ? -big : big).toString();
+    if (exp <= 0) return (neg ? '-' : '') + s;
+    while (s.length <= exp) s = '0' + s;
+    var i = s.length - exp;
+    var intPart = s.slice(0, i);
+    var frac = s.slice(i).replace(/0+$/, '');
+    return (neg ? '-' : '') + intPart + (frac ? '.' + frac : '');
+  }
+
+  function scaledToNumber(big, exp) { return Number(scaleText(big, exp)); }
+
   function toBase(amount, code) {
     var b = cryptoBase(code);
     if (!b) return { ok: false, reason: 'unknown-currency' };
-    var n = toNumber(amount);
-    if (n === null || n < 0) return { ok: false, reason: 'bad-amount' };
-    var value = n * Math.pow(10, b.exp);
+    var scaled = parseScaled(amount, b.exp);
+    if (scaled === null) {
+      /* 纯十进制写法解析失败意味着精度超出最小单位，拒绝而不是静默舍入 */
+      var raw = String(amount === null || amount === undefined ? '' : amount).trim().replace(/,/g, '');
+      if (/^\d+(\.\d+)?$/.test(raw)) return { ok: false, reason: 'bad-amount' };
+      var n = toNumber(amount);
+      if (n === null || n < 0) return { ok: false, reason: 'bad-amount' };
+      scaled = BigInt(Math.round(n * Math.pow(10, b.exp)));
+    }
+    if (scaled < 0n) return { ok: false, reason: 'bad-amount' };
+    var text = scaleText(scaled, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
     return { ok: true, code: b.code, base: b.base, baseZh: b.baseZh, exp: b.exp,
-      value: value, text: formatNumber(value, b.exp) + ' ' + b.baseZh };
+      value: scaledToNumber(scaled, 0), text: text + ' ' + b.baseZh };
   }
 
   function fromBase(amount, code) {
     var b = cryptoBase(code);
     if (!b) return { ok: false, reason: 'unknown-currency' };
-    var n = toNumber(amount);
-    if (n === null || n < 0) return { ok: false, reason: 'bad-amount' };
-    var value = n / Math.pow(10, b.exp);
+    var s = String(amount === null || amount === undefined ? '' : amount).trim().replace(/,/g, '');
+    if (!/^\d+$/.test(s)) {
+      var n = toNumber(amount);
+      if (n === null || n < 0 || Math.floor(n) !== n) return { ok: false, reason: 'bad-amount' };
+      s = String(n);
+    }
+    var big = 0n;
+    try { big = BigInt(s); } catch (e) { return { ok: false, reason: 'bad-amount' }; }
+    var valueText = scaleText(big, b.exp);
+    var num = Number(valueText);
     return { ok: true, code: b.code, base: b.base, baseZh: b.baseZh, exp: b.exp,
-      value: value, text: formatNumber(value, b.exp) + ' ' + b.code };
+      value: num, text: valueText + ' ' + b.code };
   }
 
   SHT.currency = {

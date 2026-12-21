@@ -8,6 +8,7 @@
   };
   var store = { biz: null, site: null };
   var builtin = { biz: null, site: null };
+  var dropped = { biz: false, site: false };
 
   function pick(v) {
     return v === undefined || v === null ? '' : String(v).trim();
@@ -107,6 +108,7 @@
   function setStore(kind, items, meta) {
     var doc = toDoc(items, meta, kind);
     store[kind] = doc;
+    dropped[kind] = false;
     return { ok: true, meta: doc.meta };
   }
 
@@ -263,6 +265,10 @@
         if (!parsed) return { ok: false, reason: 'invalid-json' };
         return importDoc(kind, parsed);
       }
+      /* 已有数据（用户导入或已加载的内置示例）直接返回，不能再灌种子覆盖 */
+      if (store[kind]) return { ok: true, meta: store[kind].meta, loaded: true };
+      /* 空库（已清空）不自动回填示例数据，避免「清空」被重新填充 */
+      if (dropped[kind]) return { ok: true, meta: null, loaded: false, dropped: true };
       var seed = resolveSeed(kind);
       if (!seed) return { ok: false, reason: 'no-source' };
       return importDoc(kind, seed);
@@ -304,6 +310,7 @@
 
   function ensure(kind) {
     if (store[kind]) return true;
+    if (dropped[kind]) return false;
     var seed = resolveSeed(kind);
     if (!seed) return false;
     importDoc(kind, seed);
@@ -378,6 +385,7 @@
     return Promise.resolve().then(function () {
       if (!isKind(kind)) return { ok: false, reason: 'invalid-kind' };
       store[kind] = null;
+      dropped[kind] = true;
       return { ok: true, kind: kind };
     });
   }

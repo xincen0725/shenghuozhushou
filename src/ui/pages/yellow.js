@@ -19,7 +19,7 @@
     id: 'yellow',
     title: '本地黄页',
     group: '查询',
-    desc: '商家名录与站点导航的离线检索，可按分类、区域、城市、标签筛选，支持导入 CSV / JSON 后本机保存。',
+    desc: '商家名录与站点导航的离线检索，可按分类、区域、城市、标签筛选，支持导入 CSV / JSON。导入内容仅保存在本次会话内存中，刷新页面后需重新导入。',
     render: function (host) {
       var stack = ui.h.openPage(host, this);
       var missing = [];
@@ -248,12 +248,24 @@
       }, function () { ui.h.clear(slot); slot.appendChild(ui.h.note(ui.reason('failed'), 'danger')); });
     }
 
+    function doExport() {
+      var kind = kindIn.get();
+      if (!ui.h.callable('yellow.exportDoc')) { ui.h.clear(slot); slot.appendChild(ui.h.note('导出模块未加载', 'warn')); return; }
+      Promise.resolve(SHT.yellow.exportDoc(kind)).then(function (res) {
+        if (!res || res.ok === false) { slot.appendChild(ui.h.note(ui.reason((res && res.reason) || 'failed'), 'danger')); return; }
+        ui.download('yellow-' + kind + '.json', JSON.stringify(res.doc, null, 2), 'application/json');
+        ui.h.clear(slot);
+        slot.appendChild(ui.h.note('已导出 ' + (res.doc && res.doc.items ? res.doc.items.length : 0) + ' 条到 yellow-' + kind + '.json。', 'ok'));
+      }, function () { ui.h.clear(slot); slot.appendChild(ui.h.note(ui.reason('failed'), 'danger')); });
+    }
+
     return ui.h.section({
       title: '导入与维护',
-      desc: 'CSV 首行需为表头；JSON 可为数组或带 items 字段的对象。数据只保存在本机浏览器。',
+      desc: 'CSV 首行需为表头；JSON 可为数组或带 items 字段的对象。导入内容仅保存在本次会话内存中，刷新页面后需重新导入；如需留存，请用「导出备份」按钮另存为文件。',
       actions: [
         ui.h.button('导入 CSV', function () { doImport('csv'); }, 'primary'),
         ui.h.button('导入 JSON', function () { doImport('json'); }),
+        ui.h.button('导出备份', doExport),
         ui.h.button('清空该数据集', doDrop, 'danger')
       ],
       body: [ui.h.grid([kindIn.el]), slot]

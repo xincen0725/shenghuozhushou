@@ -211,13 +211,30 @@
     return encodeUlid(BigInt(ms), rand);
   }
 
-  var NANO_ALPHABET = 'useandom26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict';
+  /* 64 个 URL 安全字符（A-Za-z0-9_-），用 6 位掩码取字节，无模偏差 */
+  var NANO_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
 
   function nanoid(size, alphabet) {
     var n = size == null ? 21 : Math.max(1, Math.floor(Number(size) || 21));
     var alpha = alphabet && String(alphabet).length >= 2 ? String(alphabet) : NANO_ALPHABET;
-    var bytes = randomBytes(n), out = '', i;
-    for (i = 0; i < n; i++) out += alpha.charAt(bytes[i] % alpha.length);
+    if (alpha.length === 64) {
+      /* 2 的幂字母表用低 6 位，无拒绝采样 */
+      var masked = randomBytes(n), out64 = '';
+      for (var i = 0; i < n; i++) out64 += alpha.charAt(masked[i] & 63);
+      return out64;
+    }
+    /* 非 2 的幂：拒绝采样，消除模偏差 */
+    var bits = Math.ceil(Math.log2(alpha.length));
+    var mask = (1 << bits) - 1;
+    var step = Math.ceil((1.6 * bits * n) / 8);
+    var out = '';
+    while (out.length < n) {
+      var bytes = randomBytes(step);
+      for (var j = 0; j < bytes.length && out.length < n; j++) {
+        var v = bytes[j] & mask;
+        if (v < alpha.length) out += alpha.charAt(v);
+      }
+    }
     return out;
   }
 
