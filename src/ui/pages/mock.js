@@ -102,12 +102,13 @@
         for (var i = 0; i < st.count; i += 1) {
           var row = {};
           picked.forEach(function (id) {
-            row[id] = makeOne(FIELDS.filter(function (f) { return f.id === id; })[0]);
             if (id === 'mac') {
               var m = SHT.random.macAddress({});
               row.mac = m && typeof m === 'object' ? String(m.value || '') : String(m || '');
               row.vendor = m && typeof m === 'object' ? String(m.vendor || '') : '';
+              return;
             }
+            row[id] = makeOne(FIELDS.filter(function (f) { return f.id === id; })[0]);
           });
           var checks = [];
           if (picked.indexOf('idCard') >= 0 && row.idCard) checks.push('身份证' + selfCheck('idCard', row.idCard));

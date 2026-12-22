@@ -145,7 +145,8 @@
     var isB64 = charset === 'base64' || charset === 'base64url';
     var table = {
       16: ['md5'], 20: ['sha1', 'ripemd160'], 28: ['sha224'],
-      32: ['sha256', 'blake2s'], 48: ['sha384'], 64: ['sha512', 'sha3-256'],
+      32: ['sha256', 'blake2s', 'sha3-256'], 48: ['sha384'],
+      64: ['sha512', 'sha3-256', 'sha3-512'],
       4: ['crc32']
     };
     if (isB64) {
@@ -158,14 +159,12 @@
         });
       }
     } else if (hexLike) {
+      var seen = {};
       var list = table[byteLen];
       if (list) {
-        cands = list.map(function (a, i) {
+        cands = list.filter(function (a) { if (seen[a]) return false; seen[a] = 1; return true; }).map(function (a, i) {
           return { algo: a, confidence: i === 0 ? 0.8 : 0.5, reason: '十六进制长度 ' + byteLen + ' 字节' };
         });
-      }
-      if (byteLen === 64) {
-        cands.push({ algo: 'sha3-512', confidence: 0.35, reason: '十六进制长度 64 字节，也可能是 SHA3-512' });
       }
     }
     return { candidates: cands, length: len, charset: charset };
