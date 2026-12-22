@@ -423,7 +423,7 @@
       ring.dataset.pct = pct.toFixed(2);
       ring.dataset.alive = '1';
       slot.appendChild(el('div', { class: 'mt12' }, ui.h.kv([['计数器', res.counter], ['算法', algoIn.get()]])));
-      uriOut.show(ui.h.callable('crypt.otpauthUri') ? SHT.crypt.otpauthUri(secretIn.get().trim(), issuerIn.get(), accountIn.get()) : '');
+      uriOut.show(ui.h.callable('crypt.otpauthUri') ? SHT.crypt.otpauthUri(secretIn.get().trim(), issuerIn.get(), accountIn.get(), { algo: algoIn.get(), digits: Number(digitIn.get()), period: periodIn.get() }) : '');
     }
     function stopLoop() { if (timer) clearInterval(timer); timer = null; ring.dataset.alive = '0'; }
     function startLoop() {

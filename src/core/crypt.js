@@ -258,12 +258,20 @@
     return { ok: true, code: code, remaining: period - (secs % period), counter: counter };
   }
 
-  function otpauthUri(secret, issuer, account) {
+  var OTPAUTH_ALGO = { 'SHA-1': 'SHA1', 'SHA-256': 'SHA256', 'SHA-512': 'SHA512' };
+
+  function otpauthUri(secret, issuer, account, opts) {
     var sec = String(secret == null ? '' : secret).replace(/[\s=]/g, '').toUpperCase();
     var iss = String(issuer == null ? '' : issuer).trim();
     var acc = String(account == null ? '' : account).trim();
+    var o = opts || {};
+    var algo = OTPAUTH_ALGO[normHmacAlgo(o.algo || 'SHA-1')] || 'SHA1';
+    var digits = o.digits === undefined ? 6 : Math.floor(o.digits);
+    if (!(digits >= 1 && digits <= 10)) digits = 6;
+    var period = o.period === undefined ? 30 : Math.floor(o.period);
+    if (!(period > 0)) period = 30;
     var label = (iss ? encodeURIComponent(iss) + ':' : '') + encodeURIComponent(acc || 'account');
-    var q = ['secret=' + encodeURIComponent(sec), 'algorithm=SHA1', 'digits=6', 'period=30'];
+    var q = ['secret=' + encodeURIComponent(sec), 'algorithm=' + algo, 'digits=' + digits, 'period=' + period];
     if (iss) q.push('issuer=' + encodeURIComponent(iss));
     return 'otpauth://totp/' + label + '?' + q.join('&');
   }
