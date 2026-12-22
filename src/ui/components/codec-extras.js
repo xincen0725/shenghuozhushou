@@ -117,7 +117,10 @@
       var text = textIn.get();
       var res = SHT.codec.regexTest(patternIn.get(), flagsIn.get().trim(), text);
       if (!res || res.ok === false) {
-        out.appendChild(ui.h.note(ui.reason(res && res.error ? 'bad-regex' : 'failed'), 'warn'));
+        var rmsg = res && res.reason === 'risky-pattern'
+          ? '该模式可能引发灾难性回溯（嵌套量词叠加），已拦截以保护页面响应。'
+          : ui.reason(res && (res.reason || res.error) ? 'bad-regex' : 'failed');
+        out.appendChild(ui.h.note(rmsg, 'warn'));
         return;
       }
       var matches = Array.isArray(res.matches) ? res.matches : [];
@@ -191,7 +194,7 @@
       out.appendChild(body);
     }
 
-    return card('文本 Diff', '左右对照逐行比较，新增行与删除行分别标色。', [
+    return card('文本 Diff', '左右对照逐行比较，新增行与删除行分别标色；两份文本合计超过 2000 行时提示改小后比对。', [
       ui.h.grid([leftIn.el, rightIn.el], true),
       el('div', { class: 'row mt12' }, [ui.h.button('比对', run, 'primary')]),
       el('div', { class: 'mt12' }, out)

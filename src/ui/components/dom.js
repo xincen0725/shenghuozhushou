@@ -233,6 +233,7 @@
     'bad-fields': 'Cron 表达式应为空格分隔的五段式',
     'bad-field': 'Cron 表达式某一段写法不正确',
     'too-many': '数量超出可处理上限',
+    'too-large': '内容超出可处理的最大长度',
     'invalid-list': '列表内容不合法',
     'failed': '操作未完成，请检查输入后重试'
   };

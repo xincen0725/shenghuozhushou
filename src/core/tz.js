@@ -200,6 +200,17 @@
   function search(q) {
     var needle = String(q === null || q === undefined ? '' : q).trim().toLowerCase();
     if (!needle) return ZONES.slice();
+    /* 偏移写法容错：+08:00、08:00、UTC+8 都按「UTC+08:00」口径匹配 */
+    var m = /^(?:utc)?([+-]?\d{1,2})(?::(\d{2}))?$/.exec(needle);
+    if (m) {
+      var offText = formatOffset(Number(m[1]) * 60 + (m[2] ? Number(m[2]) : 0)).toLowerCase();
+      var num = Number(m[1]);
+      var min = m[2] ? Number(m[2]) : 0;
+      return ZONES.filter(function (z) {
+        return formatOffset(z.std).toLowerCase() === offText
+          || (num === 0 && z.std === 0);
+      }) ;
+    }
     return ZONES.filter(function (z) {
       return z.id.toLowerCase().indexOf(needle) >= 0
         || z.zh.indexOf(needle) >= 0
