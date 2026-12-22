@@ -113,7 +113,7 @@
 
       stack.appendChild(ui.h.section({
         title: '进制转换',
-        desc: '支持 2 到 36 进制，常用对应为 2/8/10/16/32/36。负号与字母大小写均按目标进制归一。',
+        desc: '支持 2 到 36 进制，按 BigInt 逐位解析，任意大整数无精度损失；仅接受合法数字位与可选负号。',
         actions: [ui.h.button('转换', baseRun, 'primary')],
         body: [ui.h.grid([baseVal.el, baseFrom.el, baseTo.el]), el('div', { class: 'mt12' }, baseOut)]
       }));

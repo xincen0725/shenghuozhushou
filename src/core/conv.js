@@ -314,12 +314,13 @@
   }
 
   function slugify(text, separator) {
-    var sep = separator || '-';
-    /* 中文保留，西文转小写，空白与符号换成分隔符 */
+    var sep = String(separator || '-').slice(0, 1) || '-';
+    /* 中文保留，西文转小写，空白与符号换成分隔符；分隔符按字面量转义，防正则元字符炸 RegExp */
+    var esc = sep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     var s = String(text || '').toLowerCase().trim();
     s = s.replace(/[^\u4e00-\u9fa5a-z0-9]+/g, sep);
-    s = s.replace(new RegExp('[\\' + sep + ']+', 'g'), sep);
-    s = s.replace(new RegExp('^\\' + sep + '+|\\' + sep + '+$', 'g'), '');
+    s = s.replace(new RegExp(esc + '+', 'g'), sep);
+    s = s.replace(new RegExp('^' + esc + '+|' + esc + '+$', 'g'), '');
     return s;
   }
 
@@ -433,9 +434,21 @@
     var from = parseInt(fromBase, 10);
     var to = parseInt(toBase, 10);
     if (!isFinite(from) || from < 2 || from > 36 || !isFinite(to) || to < 2 || to > 36) return null;
-    var n = parseInt(s, from);
-    if (!isFinite(n)) return null;
-    return n.toString(to).toUpperCase();
+    /* BigInt 逐位解析：严格校验每一位属于源进制，支持负号；杜绝 >2^53 精度丢失
+       与 parseInt 宽松解析（0x 前缀、小数截断） */
+    var neg = false;
+    if (s.charAt(0) === '-') { neg = true; s = s.slice(1); }
+    else if (s.charAt(0) === '+') s = s.slice(1);
+    if (!s.length) return null;
+    var digits = '0123456789abcdefghijklmnopqrstuvwxyz';
+    var n = 0n;
+    for (var i = 0; i < s.length; i += 1) {
+      var v = digits.indexOf(s.charAt(i).toLowerCase());
+      if (v < 0 || v >= from) return null;
+      n = n * BigInt(from) + BigInt(v);
+    }
+    var out = n.toString(to).toUpperCase();
+    return neg && n !== 0n ? '-' + out : out;
   }
 
   function formatUnit(v) {

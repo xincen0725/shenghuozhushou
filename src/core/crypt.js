@@ -27,7 +27,7 @@
 
   var B32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   var BC_B64 = './ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  var MAGIC_TEXT = 'OrpheanBeholderScryDiverge';
+  var MAGIC_TEXT = 'OrpheanBeholderScryDoubt';
   var BC_MAX_KEY = 72;
 
   var B32_REV = (function () {
@@ -421,19 +421,25 @@
     }
   }
 
-  /* 带盐扩展：P 先与口令字节流异或，随后每步把盐流异或进密文块输出 */
+  /* 带盐扩展（EksBlowfish 盐化调度）：P 先与口令字节流异或，盐流与 encipher 输入异或
+     （bcryptjs _ekskey 语义：lr ^= 盐词后过 Feistel，输出直接写 P/S），buf 跨步携带 */
   function expandS(st, saltBytes, keyBytes) {
     var cursor = [0], buf = new Uint32Array(2), i, k;
     xorP(st, keyBytes);
+    cursor[0] = 0;
     for (i = 0; i < 18; i += 2) {
+      buf[0] = (buf[0] ^ streamWord(saltBytes, cursor)) >>> 0;
+      buf[1] = (buf[1] ^ streamWord(saltBytes, cursor)) >>> 0;
       encipher(st, buf);
-      st.P[i] = (buf[0] ^ streamWord(saltBytes, cursor)) >>> 0;
-      st.P[i + 1] = (buf[1] ^ streamWord(saltBytes, cursor)) >>> 0;
+      st.P[i] = buf[0];
+      st.P[i + 1] = buf[1];
     }
     for (k = 0; k < 1024; k += 2) {
+      buf[0] = (buf[0] ^ streamWord(saltBytes, cursor)) >>> 0;
+      buf[1] = (buf[1] ^ streamWord(saltBytes, cursor)) >>> 0;
       encipher(st, buf);
-      st.S[k] = (buf[0] ^ streamWord(saltBytes, cursor)) >>> 0;
-      st.S[k + 1] = (buf[1] ^ streamWord(saltBytes, cursor)) >>> 0;
+      st.S[k] = buf[0];
+      st.S[k + 1] = buf[1];
     }
   }
 
@@ -483,9 +489,14 @@
   }
 
   function bcryptCompute(pwBytes, saltBytes, cost) {
-    var key = new Uint8Array(Math.min(pwBytes.length + 1, BC_MAX_KEY));
-    key.set(pwBytes.subarray(0, key.length - 1));
+    /* 口令按 72 字节截断：不足 72B 补 NUL；≥72B 时前 72B 即全部有效输入（标准丢弃 NUL） */
+    var key = pwBytes.length < BC_MAX_KEY
+      ? new Uint8Array(pwBytes.length + 1)
+      : new Uint8Array(BC_MAX_KEY);
+    key.set(pwBytes.subarray(0, key.length));
     var st = freshState();
+    /* EksBlowfish：先一次盐化调度，随后 2^cost 轮 [普通调度(key), 普通调度(salt)]；
+       盐化只发生在首步 _ekskey，循环内两次都是无盐调度（bcryptjs _key 语义） */
     expandS(st, saltBytes, key);
     var rounds = Math.pow(2, cost), i, buf = new Uint32Array(2), out = new Uint8Array(24);
     for (i = 0; i < rounds; i++) {
@@ -493,10 +504,10 @@
       expand0(st, saltBytes);
     }
     var ct = magicBlock();
-    for (i = 0; i < 24; i += 2) {
+    for (i = 0; i < 24; i += 8) {
       buf[0] = ((ct[i] << 24) | (ct[i + 1] << 16) | (ct[i + 2] << 8) | ct[i + 3]) >>> 0;
       buf[1] = ((ct[i + 4] << 24) | (ct[i + 5] << 16) | (ct[i + 6] << 8) | ct[i + 7]) >>> 0;
-      encipher(st, buf);
+      for (var r = 0; r < 64; r++) encipher(st, buf);
       out[i] = buf[0] >>> 24;
       out[i + 1] = (buf[0] >>> 16) & 0xff;
       out[i + 2] = (buf[0] >>> 8) & 0xff;

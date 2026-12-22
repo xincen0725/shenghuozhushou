@@ -45,7 +45,6 @@
     'BW|BWA|072|博茨瓦纳|Botswana|267|BWP|非洲',
     'BY|BLR|112|白俄罗斯|Belarus|375|BYN|欧洲',
     'BZ|BLZ|084|伯利兹|Belize|501|BZD|北美洲',
-    'CA|CAN|124|加拿大|Canada|1|CAD|北美洲',
     'CC|CCK|166|科科斯群岛|Cocos Islands|61|AUD|亚洲',
     'CD|COD|180|刚果民主共和国|DR Congo|243|CDF|非洲',
     'CF|CAF|140|中非|Central African Republic|236|XAF|非洲',
@@ -239,8 +238,9 @@
     'TZ|TZA|834|坦桑尼亚|Tanzania|255|TZS|非洲',
     'UA|UKR|804|乌克兰|Ukraine|380|UAH|欧洲',
     'UG|UGA|800|乌干达|Uganda|256|UGX|非洲',
-    'UM|UMI|581|美国本土外小岛屿|US Minor Outlying Islands|1|USD|大洋洲',
+    'CA|CAN|124|加拿大|Canada|1|CAD|北美洲',
     'US|USA|840|美国|United States|1|USD|北美洲',
+    'UM|UMI|581|美国本土外小岛屿|US Minor Outlying Islands|1|USD|大洋洲',
     'UY|URY|858|乌拉圭|Uruguay|598|UYU|南美洲',
     'UZ|UZB|860|乌兹别克斯坦|Uzbekistan|998|UZS|亚洲',
     'VA|VAT|336|梵蒂冈|Vatican City|379|EUR|欧洲',
@@ -263,6 +263,8 @@
   var byIso2 = {};
   var byIso3 = {};
   var byDial = {};
+  /* 共享区号的默认国家（NANP +1→US、+7→RU、+44→GB 等）：注册序决定候选首位 */
+  var DIAL_PRIMARY = { '1': 'US', '7': 'RU', '44': 'GB', '47': 'NO', '61': 'AU', '64': 'NZ', '212': 'MA', '262': 'RE', '358': 'FI', '500': 'FK', '590': 'GP', '599': 'CW', '672': 'NF' };
 
   RAW.forEach(function (line) {
     var f = line.split('|');
@@ -282,6 +284,17 @@
     byIso3[item.iso3] = item;
     if (!byDial[item.dial]) byDial[item.dial] = [];
     byDial[item.dial].push(item);
+  });
+  /* 重排共享区号组：主国家排首位，长度消歧失败时回退到它 */
+  Object.keys(DIAL_PRIMARY).forEach(function (dial) {
+    var arr = byDial[dial];
+    if (!arr || arr.length < 2) return;
+    var primary = DIAL_PRIMARY[dial];
+    arr.sort(function (a, b) {
+      if (a.iso2 === primary) return -1;
+      if (b.iso2 === primary) return 1;
+      return 0;
+    });
   });
 
   var CURRENCY_NAMES = {
@@ -381,7 +394,8 @@
     AT: [10, 11], SE: [9], NO: [8], DK: [8], FI: [9, 10], PL: [9], PT: [9],
     IE: [9], GR: [10], CZ: [9], HU: [9], RO: [9], UA: [9], TR: [10],
     ZA: [9], EG: [10], NG: [10], KE: [9], AE: [9], SA: [9], IL: [9],
-    MX: [10], AR: [10], CL: [9], CO: [10], PE: [9]
+    MX: [10], AR: [10], CL: [9], CO: [10], PE: [9],
+    KZ: [10]
   };
 
   function parsePhone(input, defaultIso) {
@@ -400,6 +414,7 @@
 
     var country = null;
     var national = '';
+    var sharedDial = null;
     var isInternational = plus || hadIntlPrefix;
 
     if (isInternational) {
@@ -407,8 +422,21 @@
       for (var len = 4; len >= 1; len -= 1) {
         var head = digits.slice(0, len);
         if (byDial[head] && digits.length > len) {
-          country = byDial[head][0];
           national = digits.slice(len);
+          /* 共享区号（如 +1 CA/UM/US、+7 KZ/RU）按号码长度匹配候选国；
+             无长度信息或多个匹配时取注册序首位并标注 sharedDial 供 UI 提示 */
+          var cands = byDial[head];
+          if (cands.length > 1) {
+            var byLen = [];
+            for (var ci = 0; ci < cands.length; ci += 1) {
+              var cl = NATIONAL_LEN[cands[ci].iso2];
+              if (cl && cl.indexOf(national.length) >= 0) byLen.push(cands[ci]);
+            }
+            country = byLen.length ? byLen[0] : cands[0];
+            if (byLen.length !== 1) sharedDial = cands.map(function (c) { return c.iso2; });
+          } else {
+            country = cands[0];
+          }
           break;
         }
       }
@@ -444,6 +472,7 @@
       nationalLen: national.length,
       lengthOk: lenOk,
       expectedLen: expect || null,
+      sharedDial: sharedDial,
       international: isInternational
     };
   }

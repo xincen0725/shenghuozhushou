@@ -113,6 +113,9 @@
         rows: res.rows.map(function (r) { return { name: r.name, text: r.text }; })
       }));
       out.appendChild(el('p', { class: 'field-hint mt12', text: '未来 ' + res.next.length + ' 次执行：' }));
+      if (!res.next.length) {
+        out.appendChild(note('在可预见的范围内没有执行时刻——表达式合法但组合出的日期不存在（如 2 月 31 日），请检查「日」与「星期」是否同时受限或取值越界。', 'warn'));
+      }
       out.appendChild(ui.comp.table({
         name: 'cron-count',
         exportName: false,
