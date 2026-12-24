@@ -392,6 +392,8 @@
         if (state.paletteOpen) closePalette(); else openPalette(pages, '');
       } else if (ev.key === 'Escape' && state.paletteOpen) {
         closePalette();
+      } else if (ev.key === 'Escape') {
+        closeDrawer();
       }
     });
     root.addEventListener('hashchange', render);

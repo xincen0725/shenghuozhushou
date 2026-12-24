@@ -253,9 +253,10 @@
       if (!ui.h.callable('yellow.exportDoc')) { ui.h.clear(slot); slot.appendChild(ui.h.note('导出模块未加载', 'warn')); return; }
       Promise.resolve(SHT.yellow.exportDoc(kind)).then(function (res) {
         if (!res || res.ok === false) { slot.appendChild(ui.h.note(ui.reason((res && res.reason) || 'failed'), 'danger')); return; }
-        ui.download('yellow-' + kind + '.json', JSON.stringify(res.doc, null, 2), 'application/json');
+        /* exportDoc 直接返回 {meta, items} 文档本身，不含 .doc 包装 */
+        ui.download('yellow-' + kind + '.json', JSON.stringify(res, null, 2), 'application/json');
         ui.h.clear(slot);
-        slot.appendChild(ui.h.note('已导出 ' + (res.doc && res.doc.items ? res.doc.items.length : 0) + ' 条到 yellow-' + kind + '.json。', 'ok'));
+        slot.appendChild(ui.h.note('已导出 ' + (res && res.items ? res.items.length : 0) + ' 条到 yellow-' + kind + '.json。', 'ok'));
       }, function () { ui.h.clear(slot); slot.appendChild(ui.h.note(ui.reason('failed'), 'danger')); });
     }
 

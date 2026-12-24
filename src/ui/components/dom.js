@@ -232,6 +232,7 @@
     'bad-postcode': '邮编不符合该国家格式',
     'bad-fields': 'Cron 表达式应为空格分隔的五段式',
     'bad-field': 'Cron 表达式某一段写法不正确',
+    'addr-empty-fields': '地址字段全部为空，至少填写一项后再格式化',
     'too-many': '数量超出可处理上限',
     'too-large': '内容超出可处理的最大长度',
     'invalid-list': '列表内容不合法',

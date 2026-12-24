@@ -292,7 +292,7 @@
       if (f.key === 'house' && c.code === 'CN' && /^\d+$/.test(v)) v += '号';
       pieces.push(v);
     });
-    if (!pieces.length) return { ok: false, reason: 'bad-fields' };
+    if (!pieces.length) return { ok: false, reason: 'addr-empty-fields' };
     var text = c.cjk ? pieces.join(' ') : pieces.join(', ');
     return { ok: true, country: c.code, countryZh: c.zh, text: text, parts: parts || {} };
   }

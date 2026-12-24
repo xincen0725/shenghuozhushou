@@ -37,7 +37,7 @@
       var res = SHT.password.checkPwned(pw, dict);
       if (!res || typeof res !== 'object') { slot.appendChild(ui.h.note(ui.reason('failed'), 'warn')); return; }
       if (res.hit) {
-        slot.appendChild(ui.h.note('命中内置弱口令清单第 ' + (Number(res.index) + 1) + ' 条，请立刻更换。', 'danger'));
+        slot.appendChild(ui.h.note('命中清单第 ' + (Number(res.index) + 1) + ' 条（内置 + 自定义共 ' + dict.length + ' 条），请立刻更换。', 'danger'));
       } else {
         slot.appendChild(ui.h.note('未命中本地 ' + dict.length + ' 条弱口令清单。未命中不代表安全，清单只覆盖常见口令。', 'ok'));
       }

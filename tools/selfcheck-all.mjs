@@ -184,6 +184,8 @@ ok('generateMask huge total not expanded', mk2.ok && mk2.total === 1e8 && (mk2.l
 
 const mut = P.mutateRule('Pass', ['l', 'u', 'c', 'C', 'r', 'd', 's']);
 ok('mutateRule 7 rules', mut && mut.length === 7, JSON.stringify(mut));
+const mutD = P.mutateRule('summer', ['d']);
+ok('mutateRule d appends digits', mutD.length === 1 && /^summer\d{1,2}$/.test(mutD[0]), JSON.stringify(mutD));
 
 const cp = P.checkPwned('123456', ['password', '123456', 'qwerty']);
 ok('checkPwned hit', cp.hit === true, JSON.stringify(cp));

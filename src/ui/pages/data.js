@@ -30,6 +30,7 @@
     { id: 'subtle', label: '网页加密接口' },
     { id: 'randomUUID', label: '随机标识' },
     { id: 'indexedDB', label: '本地数据库' },
+    { id: 'localStorage', label: '本地键值存储' },
     { id: 'worker', label: '后台线程' },
     { id: 'blob', label: '二进制对象' },
     { id: 'bigint', label: '大整数' }
@@ -45,6 +46,7 @@
       subtle: !!(root.crypto && root.crypto.subtle),
       randomUUID: !!(root.crypto && typeof root.crypto.randomUUID === 'function'),
       indexedDB: typeof root.indexedDB !== 'undefined' && root.indexedDB !== null,
+      localStorage: (function () { try { root.localStorage.setItem('__p', '1'); root.localStorage.removeItem('__p'); return true; } catch (e) { return false; } })(),
       worker: typeof root.Worker === 'function',
       blob: typeof root.Blob === 'function',
       bigint: typeof root.BigInt === 'function'

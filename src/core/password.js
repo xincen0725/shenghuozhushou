@@ -514,7 +514,7 @@
       else if (r === 'c') out.push(base.charAt(0).toUpperCase() + base.slice(1).toLowerCase());
       else if (r === 'C') out.push(base.charAt(0).toUpperCase() + base.slice(1));
       else if (r === 'r') out.push(base.split('').reverse().join(''));
-      else if (r === 'd') out.push(base + base);
+      else if (r === 'd') out.push(base + String(Math.floor(Math.random() * 100)));
       else if (r === 's') out.push(base + SPECIALS.charAt(0));
     }
     return out;
