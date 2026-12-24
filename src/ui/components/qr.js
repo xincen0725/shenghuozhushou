@@ -146,6 +146,12 @@
       setFn(grid, 6, size - 1 - i, i % 2 === 0 ? 0 : 1);
       setFn(grid, size - 1 - i, 6, i % 2 === 0 ? 0 : 1);
     }
+    /* 时序线必须贯通到两端探测区之间：只画贴边的 8 格会让中段被数据位覆盖，扫码端读不到定位基准 */
+    for (var t = 8; t <= size - 9; t += 1) {
+      var tv = t % 2 === 0 ? 1 : 0;
+      setFn(grid, 6, t, tv);
+      setFn(grid, t, 6, tv);
+    }
     [[0, 0], [0, size - 7], [size - 7, 0]].forEach(function (p) {
       for (var dr = -1; dr <= 7; dr += 1) {
         for (var dc = -1; dc <= 7; dc += 1) {

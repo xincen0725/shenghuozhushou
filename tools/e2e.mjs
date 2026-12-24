@@ -560,8 +560,45 @@ try {
     check('crypt', 'RSA 验签通过', /通过|有效|成功|true/.test(ver), ver.slice(0, 100));
 
     await clickExactAndWait('生成', 1500);
-    const qr = await ev('(function(){var s=__r.main().querySelectorAll("svg"); return s.length;})()');
-    check('crypt', '二维码生成 SVG', qr > 0, 'svg=' + qr);
+    /* 仅数 SVG 个数不够：曾经图形画得出、扫不出。这里解析 path 还原矩阵，
+       校验时序线贯通、探测图形与暗模块，确保二维码真的可被扫码器定位。 */
+    const qr = await ev(`(function(){
+      var svg = __r.main().querySelector('svg');
+      if (!svg) return { found: false };
+      var path = svg.querySelector('path');
+      if (!path) return { found: false };
+      var d = path.getAttribute('d') || '';
+      var re = /M(\\d+) (\\d+)h(\\d+)v(\\d+)h-(\\d+)z/g, m;
+      var unit = null, cells = [];
+      while ((m = re.exec(d))) { unit = Number(m[3]); cells.push([Number(m[2]) / unit - 1, Number(m[1]) / unit - 1]); }
+      if (!unit) return { found: true, cells: 0 };
+      var view = (svg.getAttribute('viewBox') || '').split(' ');
+      var size = Math.round(Number(view[2]) / unit) - 2;
+      if (!size || size < 21) return { found: true, cells: cells.length, size: size };
+      var g = [];
+      for (var r = 0; r < size; r++) { var row = []; for (var c = 0; c < size; c++) row.push(0); g.push(row); }
+      for (var i = 0; i < cells.length; i++) if (cells[i][0] >= 0 && cells[i][1] >= 0) g[cells[i][0]][cells[i][1]] = 1;
+      var timingBad = 0;
+      for (var t = 8; t <= size - 9; t++) {
+        var want = t % 2 === 0 ? 1 : 0;
+        if (g[6][t] !== want) timingBad++;
+        if (g[t][6] !== want) timingBad++;
+      }
+      var finderBad = 0, corners = [[0,0],[0,size-7],[size-7,0]];
+      for (var k = 0; k < corners.length; k++) {
+        for (var dr = -1; dr <= 7; dr++) for (var dc = -1; dc <= 7; dc++) {
+          var rr = corners[k][0] + dr, cc = corners[k][1] + dc;
+          if (rr < 0 || cc < 0 || rr >= size || cc >= size) continue;
+          var ring = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+          if (g[rr][cc] !== (ring !== 2 && ring !== 4 ? 1 : 0)) finderBad++;
+        }
+      }
+      return { found: true, size: size, cells: cells.length, timingBad: timingBad, finderBad: finderBad, dark: g[size - 8][8] };
+    })()`);
+    check('crypt', '二维码矩阵尺寸', qr.found && qr.size && (qr.size - 17) % 4 === 0, JSON.stringify(qr).slice(0, 100));
+    check('crypt', '二维码时序线贯通', qr.timingBad === 0, 'timingBad=' + qr.timingBad + ' size=' + qr.size);
+    check('crypt', '二维码探测图形完整', qr.finderBad === 0, 'finderBad=' + qr.finderBad);
+    check('crypt', '二维码暗模块正确', qr.dark === 1, 'dark=' + qr.dark);
   }
 
   /* ---------- Mock ---------- */

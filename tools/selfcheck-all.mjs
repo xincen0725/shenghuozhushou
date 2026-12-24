@@ -201,7 +201,9 @@ const dvals = [...Array(10).keys()].map((i) => freq[i] || 0);
 const dtot = dvals.reduce((a, b) => a + b, 0);
 const dexp = dtot / 10;
 const dchi = dvals.reduce((s, v) => s + Math.pow(v - dexp, 2) / dexp, 0);
-ok('password sampling chi2 digits-only (df=9, crit 27.88)', dchi < 27.88, 'chi2=' + dchi.toFixed(2) + ' n=' + dtot);
+/* 临界值取 df=9 的 1e-4 分位（36.7），不用 1e-3 分位（27.88）。
+   27.88 的实测误报率约 0.135%，每几百次运行就随机红一次；真实取模偏差会给出 40 以上的卡方值。 */
+ok('password sampling chi2 digits-only (df=9, crit 36.7)', dchi < 36.7, 'chi2=' + dchi.toFixed(2) + ' n=' + dtot);
 
 /* ---------- names / random / netcalc / lookup ---------- */
 const N = (await import('../src/core/names.js')).default;
@@ -380,6 +382,81 @@ const magicResPlain = MG('随便一段没有编码的文本');
 ok('magic 随机文本不给错标签', magicResPlain.ok && magicResPlain.candidates.length === 0, JSON.stringify(magicResPlain).slice(0, 120));
 const magicResHex = MG('48656c6c6f');
 ok('magic 识别 Hex', magicResHex.ok && magicResHex.candidates.some((c) => c.label === 'Hex' && c.decoded === 'Hello'), JSON.stringify(magicResHex).slice(0, 140));
+
+/* ---------- 二维码矩阵结构（不回环解码，仅校验规范几何） ---------- */
+/* qr.js 依赖 document.createElementNS，这里给一个只记账的假节点把矩阵取出来。
+   注意：只测"画出了 SVG"会漏掉"扫不出来"，所以必须校验时序线与功能区位置。 */
+globalThis.document = globalThis.document || {
+  createElementNS: (ns, tag) => ({ tag, attrs: {}, children: [], setAttribute(k, v) { this.attrs[k] = v; }, appendChild(c) { this.children.push(c); } })
+};
+await import('../src/ui/components/qr.js');
+const QR = globalThis.SHT.ui.comp.qr;
+function qrGrid(el, size) {
+  const unit = 6;
+  const path = el.children.find((c) => c.tag === 'path');
+  const g = Array.from({ length: size }, () => new Array(size).fill(0));
+  const re = /M(\d+) (\d+)h(\d+)v(\d+)h-(\d+)z/g;
+  let m;
+  while ((m = re.exec(path.attrs.d))) {
+    const c = Number(m[1]) / unit - 1;
+    const r = Number(m[2]) / unit - 1;
+    if (Number.isInteger(r) && Number.isInteger(c) && r >= 0 && c >= 0) g[r][c] = 1;
+  }
+  return g;
+}
+(function qrSpec() {
+  const built = QR.svg('HELLO');
+  if (!built.ok) return ok('qr 生成 HELLO', false, JSON.stringify(built));
+  const size = built.size;
+  const g = qrGrid(built.svg, size);
+  /* 时序线：row6 与 col6 必须在 8..size-9 全程交替（偶数为暗模块） */
+  let timingBad = 0;
+  for (let i = 8; i <= size - 9; i += 1) {
+    const want = i % 2 === 0 ? 1 : 0;
+    if (g[6][i] !== want) timingBad += 1;
+    if (g[i][6] !== want) timingBad += 1;
+  }
+  ok('qr 时序线贯通', timingBad === 0, '错误模块数=' + timingBad);
+  /* 三个探测图形 */
+  let finderBad = 0;
+  for (const [tr, tc] of [[0, 0], [0, size - 7], [size - 7, 0]]) {
+    for (let dr = -1; dr <= 7; dr += 1) {
+      for (let dc = -1; dc <= 7; dc += 1) {
+        const r = tr + dr, c = tc + dc;
+        if (r < 0 || c < 0 || r >= size || c >= size) continue;
+        const ring = Math.max(Math.abs(dr - 3), Math.abs(dc - 3));
+        if (g[r][c] !== (ring !== 2 && ring !== 4 ? 1 : 0)) finderBad += 1;
+      }
+    }
+  }
+  ok('qr 探测图形完整', finderBad === 0, '错误模块数=' + finderBad);
+  /* 暗模块 */
+  ok('qr 暗模块', g[size - 8][8] === 1, 'got=' + g[size - 8][8]);
+  /* 格式信息：两份副本必须一致，且 BCH(15,5) 余数为 0。
+     源码按 LSB 优先放置，所以按放置顺序组装后要位反转才是标准格式串。 */
+  const fmtBits = (pts) => {
+    let n = 0;
+    for (const [r, c] of pts) n = (n << 1) | g[r][c];
+    return n;
+  };
+  const rev15 = (x) => { let o = 0; for (let i = 0; i < 15; i += 1) o = (o << 1) | ((x >> i) & 1); return o; };
+  const bchRem = (x) => {
+    let rem = x ^ 0x5412;
+    for (let i = 14; i >= 10; i -= 1) if ((rem >> i) & 1) rem ^= 0x537 << (i - 10);
+    return rem;
+  };
+  const copy1 = [];
+  for (let i = 0; i <= 5; i += 1) copy1.push([i, 8]);
+  copy1.push([7, 8], [8, 8], [8, 7]);
+  for (let i = 9; i <= 14; i += 1) copy1.push([8, 14 - i]);
+  const copy2 = [];
+  for (let i = 0; i < 8; i += 1) copy2.push([8, size - 1 - i]);
+  for (let i = 8; i <= 14; i += 1) copy2.push([size - 15 + i, 8]);
+  const f1 = fmtBits(copy1);
+  const f2 = fmtBits(copy2);
+  ok('qr 格式信息两副本一致', f1 === f2, '0x' + f1.toString(16) + ' vs 0x' + f2.toString(16));
+  ok('qr 格式信息 BCH 正确', bchRem(rev15(f1)) === 0, 'remainder=' + bchRem(rev15(f1)));
+})();
 
 /* ---------- summary ---------- */
 const pass = results.filter((r) => r.pass).length;
