@@ -16,15 +16,15 @@
     { id: 'America/Los_Angeles', zh: '洛杉矶', en: 'Los Angeles', std: -480, dst: { start: [3, 2, 0, 2], end: [11, 1, 0, 2], add: 60 } },
     { id: 'America/Denver', zh: '丹佛', en: 'Denver', std: -420, dst: { start: [3, 2, 0, 2], end: [11, 1, 0, 2], add: 60 } },
     { id: 'America/Chicago', zh: '芝加哥', en: 'Chicago', std: -360, dst: { start: [3, 2, 0, 2], end: [11, 1, 0, 2], add: 60 } },
-    { id: 'America/Mexico_City', zh: '墨西哥城', en: 'Mexico City', std: -360, dst: null },
+    { id: 'America/Mexico_City', zh: '墨西哥城', en: 'Mexico City', std: -360, dst: { start: [4, 1, 0, 2], end: [10, 5, 0, 2], add: 60, until: 2023 } },
     { id: 'America/New_York', zh: '纽约', en: 'New York', std: -300, dst: { start: [3, 2, 0, 2], end: [11, 1, 0, 2], add: 60 } },
     { id: 'America/Toronto', zh: '多伦多', en: 'Toronto', std: -300, dst: { start: [3, 2, 0, 2], end: [11, 1, 0, 2], add: 60 } },
     { id: 'America/Bogota', zh: '波哥大', en: 'Bogota', std: -300, dst: null },
     { id: 'America/Lima', zh: '利马', en: 'Lima', std: -300, dst: null },
     { id: 'America/Caracas', zh: '加拉加斯', en: 'Caracas', std: -240, dst: null },
     { id: 'America/Halifax', zh: '哈利法克斯', en: 'Halifax', std: -240, dst: { start: [3, 2, 0, 2], end: [11, 1, 0, 2], add: 60 } },
-    { id: 'America/Santiago', zh: '圣地亚哥', en: 'Santiago', std: -240, dst: { start: [9, 1, 0, 0], end: [4, 1, 0, 0], add: 60 } },
-    { id: 'America/Sao_Paulo', zh: '圣保罗', en: 'Sao Paulo', std: -180, dst: null },
+    { id: 'America/Santiago', zh: '圣地亚哥', en: 'Santiago', std: -240, dst: { start: [9, 1, 0, 0, 2], end: [4, 1, 0, 0], add: 60, from: 2016 } },
+    { id: 'America/Sao_Paulo', zh: '圣保罗', en: 'Sao Paulo', std: -180, dst: { start: [10, 3, 0, 0], end: [2, 3, 6, 24], add: 60, from: 2012, until: 2018 } },
     { id: 'America/Argentina/Buenos_Aires', zh: '布宜诺斯艾利斯', en: 'Buenos Aires', std: -180, dst: null },
     { id: 'Atlantic/Azores', zh: '亚速尔群岛', en: 'Azores', std: -60, dst: { start: [3, 5, 0, 0], end: [10, 5, 0, 1], add: 60 } },
     { id: 'Atlantic/Reykjavik', zh: '雷克雅未克', en: 'Reykjavik', std: 0, dst: null },
@@ -46,14 +46,14 @@
     { id: 'Europe/Helsinki', zh: '赫尔辛基', en: 'Helsinki', std: 120, dst: { start: [3, 5, 0, 3], end: [10, 5, 0, 4], add: 60 } },
     { id: 'Europe/Kyiv', zh: '基辅', en: 'Kyiv', std: 120, dst: { start: [3, 5, 0, 3], end: [10, 5, 0, 4], add: 60 } },
     { id: 'Europe/Bucharest', zh: '布加勒斯特', en: 'Bucharest', std: 120, dst: { start: [3, 5, 0, 3], end: [10, 5, 0, 4], add: 60 } },
-    { id: 'Africa/Cairo', zh: '开罗', en: 'Cairo', std: 120, dst: null },
+    { id: 'Africa/Cairo', zh: '开罗', en: 'Cairo', std: 120, dst: { start: [4, 5, 5, 0], end: [10, 5, 4, 24], add: 60, from: 2023 } },
     { id: 'Africa/Johannesburg', zh: '约翰内斯堡', en: 'Johannesburg', std: 120, dst: null },
-    { id: 'Asia/Jerusalem', zh: '耶路撒冷', en: 'Jerusalem', std: 120, dst: { start: [3, 4, 5, 2], end: [10, 4, 0, 2], add: 60 } },
+    { id: 'Asia/Jerusalem', zh: '耶路撒冷', en: 'Jerusalem', std: 120, dst: { start: [3, -2, 8, 2], end: [10, 0, 0, 2], add: 60 } },
     { id: 'Europe/Istanbul', zh: '伊斯坦布尔', en: 'Istanbul', std: 180, dst: null },
     { id: 'Europe/Moscow', zh: '莫斯科', en: 'Moscow', std: 180, dst: null },
     { id: 'Africa/Nairobi', zh: '内罗毕', en: 'Nairobi', std: 180, dst: null },
     { id: 'Asia/Riyadh', zh: '利雅得', en: 'Riyadh', std: 180, dst: null },
-    { id: 'Asia/Tehran', zh: '德黑兰', en: 'Tehran', std: 210, dst: null },
+    { id: 'Asia/Tehran', zh: '德黑兰', en: 'Tehran', std: 210, dst: { start: [3, 22, 7, 0], end: [9, 21, 7, 0], add: 60, until: 2023 } },
     { id: 'Asia/Dubai', zh: '迪拜', en: 'Dubai', std: 240, dst: null },
     { id: 'Asia/Baku', zh: '巴库', en: 'Baku', std: 240, dst: null },
     { id: 'Asia/Karachi', zh: '卡拉奇', en: 'Karachi', std: 300, dst: null },
@@ -82,7 +82,7 @@
     { id: 'Pacific/Port_Moresby', zh: '莫尔兹比港', en: 'Port Moresby', std: 600, dst: null },
     { id: 'Pacific/Noumea', zh: '努美阿', en: 'Noumea', std: 660, dst: null },
     { id: 'Pacific/Auckland', zh: '奥克兰', en: 'Auckland', std: 720, dst: { start: [9, 5, 0, 2], end: [4, 1, 0, 3], add: 60 } },
-    { id: 'Pacific/Fiji', zh: '苏瓦', en: 'Suva', std: 720, dst: null },
+    { id: 'Pacific/Fiji', zh: '苏瓦', en: 'Suva', std: 720, dst: { start: [11, 2, 6, 2], end: [1, 2, 6, 3], add: 60, from: 2017, until: 2021 } },
     { id: 'Pacific/Tongatapu', zh: '努库阿洛法', en: 'Nuku alofa', std: 780, dst: null },
     { id: 'Pacific/Kiritimati', zh: '圣诞岛', en: 'Kiritimati', std: 840, dst: null }
   ];
@@ -105,21 +105,46 @@
     return last - ((lastDow - weekday + 7) % 7);
   }
 
-  /* rule: [月, 第几个, 星期几, 小时]；第几个为 0 表示当月最后一个 */
-  function ruleDate(year, rule) {
+  /*
+    rule: [月, 第几个或日或偏移, 星期几, 小时, 最小日]；第几个为 0 表示当月最后一个。
+    星期几为 7 表示固定日（第几个=几号，如伊朗波斯历新年 3 月 21 日）；
+    星期几为 8 表示「当月最后一个周日 + 第几个天」（第几个可为负，
+    如以色列开始=最后周日的前两天周五）。
+    小时为当地墙上时间（起始=标准时、结束=夏令时）；24 表示次日 00:00
+    （如埃及 10 月最后周四 24:00 结束）。最小日：结果必须 ≥ 该日
+    （智利「9 月第一个周日但不含 9 月 1 日」）。先折算成 UTC，再迭代收敛。
+  */
+  function ruleDate(year, rule, zone, stdFallback) {
     var month = rule[0];
     var nth = rule[1];
     var weekday = rule[2];
     var hour = rule[3] || 0;
-    var day = nth === 0 || nth === 5 ? lastWeekday(year, month, weekday) : nthWeekday(year, month, weekday, nth);
-    return Date.UTC(year, month - 1, day, hour, 0, 0);
+    var minDay = rule[4] || 0;
+    var day;
+    if (weekday === 7) day = nth;
+    else if (weekday === 8) day = lastWeekday(year, month, 0) + nth;
+    else day = nth === 0 || nth === 5 ? lastWeekday(year, month, weekday) : nthWeekday(year, month, weekday, nth);
+    if (minDay && day < minDay) day += 7;
+    var naive = Date.UTC(year, month - 1, day, hour, 0, 0);
+    var base = stdFallback !== undefined ? stdFallback : (zone ? zone.std : 0);
+    return naive - base * 60000;
   }
 
   function isDst(zone, utcMs) {
     if (!zone || !zone.dst) return false;
     var year = new Date(utcMs).getUTCFullYear();
-    var start = ruleDate(year, zone.dst.start);
-    var end = ruleDate(year, zone.dst.end);
+    var stdOff = zone.std;
+    var add = zone.dst.add || 60;
+    var start = ruleDate(year, zone.dst.start, zone, stdOff);
+    var end = ruleDate(year, zone.dst.end, zone, stdOff + add);
+    /* from/until 锚定「夏令时区间的起始年」：南半球 1-2 月仍处于上年 11 月
+       开始的区间（如巴西 2019 年初），按 utc 年判断会误伤 */
+    var southern = zone.dst.start[0] > zone.dst.end[0];
+    var ruleYear = southern && utcMs < start ? year - 1 : year;
+    /* until：该起始年及其后不再实行（墨西哥城 2022-10 废除、巴西 2019 取消）；
+       from：该起始年之前不实行（开罗 2023 恢复、圣保罗 2017 前未启用本规则） */
+    if (zone.dst.until !== undefined && ruleYear >= zone.dst.until) return false;
+    if (zone.dst.from !== undefined && ruleYear < zone.dst.from) return false;
     /* 南半球：起始在年末、结束在年初，区间跨越年界 */
     if (start <= end) return utcMs >= start && utcMs < end;
     return utcMs >= start || utcMs < end;

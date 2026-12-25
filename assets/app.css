@@ -774,7 +774,8 @@ table.data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   border-radius: var(--radius);
   background: var(--bg-elev);
   padding: 0 12px;
-  contain: strict;
+  /* contain 只做绘制与布局隔离：strict 含 size 收缩会把无显式高度的容器塌成 2px */
+  contain: layout paint;
 }
 .vlist-spacer { width: 1px; pointer-events: none; }
 .vlist-layer { position: absolute; top: 0; left: 12px; right: 12px; will-change: transform; }

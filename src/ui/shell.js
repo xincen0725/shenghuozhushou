@@ -156,7 +156,10 @@
       if (!state.paletteOpen) openPalette(pages, input.value);
       else mirrorSearch(input.value);
     });
-    input.addEventListener('focus', function () { if (!state.paletteOpen) openPalette(pages, input.value); });
+    input.addEventListener('focus', function () {
+      if (suppressSearchFocus) return;
+      if (!state.paletteOpen) openPalette(pages, input.value);
+    });
     var kbdBtn = el('button', { type: 'button', class: 'kbd-btn', onClick: function () { openPalette(pages, ''); } },
       [el('span', { text: '命令面板' }), el('kbd', { text: 'Ctrl K' })]);
     var themeBtn = el('button', { type: 'button', class: 'btn ghost sm sht-theme-btn', onClick: function () { cycleTheme(); } });
@@ -190,7 +193,26 @@
     });
   }
 
-  var palette = { root: null, input: null, list: null, items: [], cursor: 0, pages: [] };
+  var palette = { root: null, input: null, list: null, items: [], cursor: 0, pages: [], restore: null, recent: [] };
+  var RECENT_KEY = 'sht-palette-recent';
+  var RECENT_MAX = 5;
+
+  function readRecent() {
+    if (palette.recent.length) return palette.recent;
+    try {
+      var raw = root.localStorage.getItem(RECENT_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      palette.recent = Array.isArray(arr) ? arr.filter(function (id) { return typeof id === 'string'; }).slice(0, RECENT_MAX) : [];
+    } catch (e) { palette.recent = []; }
+    return palette.recent;
+  }
+
+  function pushRecent(id) {
+    var list = readRecent().filter(function (x) { return x !== id; });
+    list.unshift(id);
+    palette.recent = list.slice(0, RECENT_MAX);
+    try { root.localStorage.setItem(RECENT_KEY, JSON.stringify(palette.recent)); } catch (e) { /* 存储不可写时仅本次生效 */ }
+  }
 
   function mirrorSearch(value) {
     if (!palette.input) return;
@@ -198,9 +220,13 @@
     filterPalette(value);
   }
 
+  /* 关闭后焦点归还触发元素；期间抑制搜索框 focus 自动重开面板（一次性） */
+  var suppressSearchFocus = false;
+
   function openPalette(pages, query) {
     if (palette.root) return;
     palette.pages = pages;
+    palette.restore = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
     var input = el('input', {
       type: 'text', placeholder: '输入工具名或关键字', value: query || '',
       attrs: { 'aria-label': '命令面板搜索', role: 'combobox', 'aria-expanded': 'true' }
@@ -218,6 +244,21 @@
     state.paletteOpen = true;
     input.addEventListener('input', function () { filterPalette(input.value); });
     input.addEventListener('keydown', onPaletteKey);
+    /* Tab 圈闭：模态对话框内 Tab 只在面板第一个/最后一个可聚焦元素间循环 */
+    overlay.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Tab') return;
+      var focusables = [input].concat(Array.prototype.slice.call(list.querySelectorAll('button'))).filter(function (n) { return !n.disabled; });
+      if (!focusables.length) return;
+      var first = focusables[0];
+      var last = focusables[focusables.length - 1];
+      if (ev.shiftKey && document.activeElement === first) {
+        ev.preventDefault();
+        last.focus();
+      } else if (!ev.shiftKey && document.activeElement === last) {
+        ev.preventDefault();
+        first.focus();
+      }
+    });
     filterPalette(query || '');
     input.focus();
     input.select();
@@ -225,14 +266,35 @@
 
   function closePalette() {
     if (!palette.root) return;
+    var restore = palette.restore;
     palette.root.remove();
     palette.root = null;
     palette.input = null;
     palette.list = null;
     palette.items = [];
+    palette.restore = null;
     state.paletteOpen = false;
     var s = document.getElementById('sht-search');
     if (s) s.value = '';
+    if (restore && typeof restore.focus === 'function') {
+      suppressSearchFocus = true;
+      try { restore.focus(); } catch (e) { /* 焦点目标已移除时忽略 */ }
+      suppressSearchFocus = false;
+    }
+  }
+
+  /* 空查询时优先展示最近使用的工具，其余按原顺序 */
+  function recentFirst(items) {
+    var recent = readRecent();
+    if (!recent.length) return items;
+    var recentItems = [];
+    var rest = [];
+    items.forEach(function (p) {
+      if (recent.indexOf(p.id) >= 0) recentItems.push(p);
+      else rest.push(p);
+    });
+    recentItems.sort(function (a, b) { return recent.indexOf(a.id) - recent.indexOf(b.id); });
+    return recentItems.concat(rest);
   }
 
   function filterPalette(q) {
@@ -242,6 +304,7 @@
       if (!query) return true;
       return (p.title + ' ' + p.id + ' ' + p.desc + ' ' + p.group).toLowerCase().indexOf(query) >= 0;
     }).slice(0, 40);
+    if (!query) items = recentFirst(items);
     palette.items = items;
     palette.cursor = 0;
     ui.h.clear(palette.list);
@@ -250,7 +313,7 @@
       return;
     }
     items.forEach(function (p, i) {
-      var btn = el('button', { type: 'button', attrs: { role: 'option' }, onClick: function () { go(p.id); } }, [
+      var btn = el('button', { type: 'button', attrs: { role: 'option' }, onClick: function () { pushRecent(p.id); go(p.id); } }, [
         el('span', { text: p.title }),
         el('span', { class: 'hit', text: p.desc }),
         el('span', { class: 'grp', text: p.group })
@@ -284,6 +347,7 @@
       paintCursor();
     } else if (ev.key === 'Enter' && n) {
       ev.preventDefault();
+      pushRecent(palette.items[palette.cursor].id);
       go(palette.items[palette.cursor].id);
     } else if (ev.key === 'Escape') {
       ev.preventDefault();

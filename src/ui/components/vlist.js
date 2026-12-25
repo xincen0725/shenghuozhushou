@@ -129,6 +129,16 @@
 
     box.addEventListener('scroll', onScroll, { passive: true });
 
+    /* 视口尺寸变化（窗口缩放、侧栏开合）后可视行数改变，必须重绘，
+       否则在新视口底部留下未渲染的空白，直到下一次滚动才补上 */
+    var ResizeObs = root.ResizeObserver;
+    if (ResizeObs) {
+      var ro = new ResizeObs(function () { paint(false); });
+      ro.observe(box);
+    } else {
+      root.addEventListener('resize', function () { paint(false); });
+    }
+
     box.setItems = function (next, keepScroll) {
       items = Array.isArray(next) ? next : [];
       heights = new Array(items.length);

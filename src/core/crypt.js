@@ -313,20 +313,31 @@
   /* ---------- AES-GCM (NIST SP 800-38D) ---------- */
 
   var SALT_LEN = 16, IV_LEN = 12;
+  /* 负载格式：salt(16) + iv(12) + [标记 1B 0x1A + 迭代数 4B 大端] + 密文
+     旧格式无标记段，按默认 200000 解。标记值避开 salt/iv 首字节不可控性：放在固定偏移。 */
+  var ITER_MARK = 0x1a, ITER_LEN = 5;
 
   async function aesGcmEncrypt(text, pass, opts) {
     var subtle = getSubtle();
     if (!subtle) return subtleFail();
     var o = opts || {};
+    var iter = o.iterations === undefined ? 200000 : Math.floor(o.iterations);
+    if (!(iter >= 1 && iter <= 0xffffffff)) return { ok: false, reason: 'bad-iterations' };
     var salt = randomBytes(SALT_LEN);
     if (!salt) return { ok: false, reason: 'random-unavailable' };
-    var keyBytes = await deriveKey(pass, salt, { iterations: o.iterations || 200000 });
+    var keyBytes = await deriveKey(pass, salt, { iterations: iter });
     if (!keyBytes) return subtleFail();
     try {
       var iv = randomBytes(IV_LEN);
       var key = await subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt']);
       var ct = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, toU8(utf8Encode(text))));
-      return { ok: true, payload: bytesToB64(concatBytes(concatBytes(salt, iv), ct)) };
+      var iterBytes = new Uint8Array(ITER_LEN);
+      iterBytes[0] = ITER_MARK;
+      iterBytes[1] = (iter >>> 24) & 0xff;
+      iterBytes[2] = (iter >>> 16) & 0xff;
+      iterBytes[3] = (iter >>> 8) & 0xff;
+      iterBytes[4] = iter & 0xff;
+      return { ok: true, payload: bytesToB64(concatBytes(concatBytes(concatBytes(salt, iv), iterBytes), ct)) };
     } catch (e) {
       return { ok: false, reason: 'encrypt-failed' };
     }
@@ -339,8 +350,20 @@
     if (!raw || raw.length < SALT_LEN + IV_LEN + 16) return { ok: false, text: '', error: 'bad-payload' };
     var salt = raw.subarray(0, SALT_LEN);
     var iv = raw.subarray(SALT_LEN, SALT_LEN + IV_LEN);
-    var ct = raw.subarray(SALT_LEN + IV_LEN);
-    var keyBytes = await deriveKey(pass, salt, { iterations: 200000 });
+    var head = SALT_LEN + IV_LEN;
+    var iter = 200000, ctOffset = head;
+    /* 新格式：固定偏移处有迭代标记段；旧格式该处是密文首字节，命中标记的概率约 1/256·(4B 任一) < 2^-32，
+       且旧密文段不可能恰好同时满足 4 字节全结构，回退解失败时也不会误判（GCM 认证会拒绝） */
+    if (raw.length > head + ITER_LEN && raw[head] === ITER_MARK) {
+      var n = ((raw[head + 1] << 24) | (raw[head + 2] << 16) | (raw[head + 3] << 8) | raw[head + 4]) >>> 0;
+      if (n >= 1 && n <= 0xffffffff) {
+        iter = n;
+        ctOffset = head + ITER_LEN;
+      }
+    }
+    var ct = raw.subarray(ctOffset);
+    if (ct.length < 16) return { ok: false, text: '', error: 'bad-payload' };
+    var keyBytes = await deriveKey(pass, salt, { iterations: iter });
     if (!keyBytes) return subtleFail();
     try {
       var key = await subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
