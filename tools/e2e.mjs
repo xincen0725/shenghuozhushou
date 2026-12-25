@@ -61,7 +61,7 @@ class CDP {
       this.ws.send(JSON.stringify({ id, method, params: params || {} }));
       setTimeout(() => {
         if (this.pending.delete(id)) reject(new Error('timeout ' + method));
-      }, 20000);
+      }, 60000);
     });
   }
   async eval(expression) {
@@ -178,10 +178,24 @@ const check = (page, name, pass, detail) => {
   results.push({ page, name, pass: !!pass, detail: String(detail == null ? '' : detail).slice(0, 220) });
 };
 
+const REDIRECTS = {
+  phone: 'world?tab=phone', uuid: 'id?tab=uuid', password: 'id?tab=password', crypt: 'id?tab=crypt',
+  'name-en': 'name?tab=en', 'name-zh': 'name?tab=zh', timestamp: 'time?tab=timestamp',
+  cron: 'time?tab=cron', timezone: 'time?tab=timezone', netcalc: 'ip?tab=calc', hash: 'codec?tab=hash'
+};
 async function go(route) {
+  const target = REDIRECTS[route] || route;
   await cdp.send('Page.navigate', { url: DIST + '#/' + route });
-  await sleep(1000);
+  var ready = false;
+  for (var i = 0; i < 120; i++) {
+    await sleep(250);
+    const state = await cdp.eval('(function(){return {ready:document.readyState, hash:location.hash, boot:!!(window.SHT && window.SHT.ui && window.SHT.ui.shell)};})()');
+    if (state && state.ready === 'complete' && (state.hash === '#/' + target || state.hash.indexOf('#/' + target + '?') === 0) && state.boot) { ready = true; break; }
+  }
+  if (!ready) throw new Error('页面未就绪：' + route);
   await cdp.eval(HELPERS);
+  const injected = await cdp.eval('typeof window.__r');
+  if (injected !== 'object') throw new Error('辅助对象未注入：' + route);
 }
 
 async function ev(expr) {

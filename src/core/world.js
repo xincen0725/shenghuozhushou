@@ -376,7 +376,7 @@
   }
 
   function regions() {
-    var seen = {};
+    var seen = Object.create(null);
     var out = [];
     list.forEach(function (c) { if (!seen[c.region]) { seen[c.region] = 1; out.push(c.region); } });
     return out;
@@ -407,7 +407,7 @@
     if (!digits) return { ok: false, reason: 'no-digits' };
 
     var hadIntlPrefix = false;
-    if (!plus && digits.slice(0, 2) === '00') {
+    if (digits.slice(0, 2) === '00') {
       digits = digits.slice(2);
       hadIntlPrefix = true;
     }
@@ -456,6 +456,15 @@
     }
 
     if (!national) return { ok: false, reason: 'no-national-number', country: country.iso2 };
+    if (isInternational && (country.dial + national).length > 15) {
+      return { ok: false, reason: 'too-long-e164', country: country.iso2 };
+    }
+    if (isInternational && sharedDial === null) {
+      var allCands = byDial[country.dial];
+      if (allCands && allCands.length > 1) {
+        sharedDial = allCands.map(function (c) { return c.iso2; });
+      }
+    }
 
     var expect = NATIONAL_LEN[country.iso2];
     var lenOk = !expect || expect.indexOf(national.length) >= 0;

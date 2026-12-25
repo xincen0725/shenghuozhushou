@@ -256,7 +256,9 @@
     if (!key) return { ok: false, reason: 'unknown-country' };
     var c = BY_CODE[key];
     if (!c.re) return { ok: false, reason: 'bad-postcode', none: true };
-    var raw = cleanPostcode(code);
+    var input = String(code === null || code === undefined ? '' : code).trim().toUpperCase();
+    if (/\s{2,}/.test(input)) return { ok: false, code: input, country: c.code, countryZh: c.zh, reason: 'bad-postcode', example: c.example };
+    var raw = cleanPostcode(input);
     if (!raw) return { ok: false, reason: 'bad-postcode' };
     /* 去空格再比一次，兼容 SW1A1AA / SW1A 1AA 两种写法 */
     var hit = c.re.test(raw) || c.re.test(raw.replace(/\s+/g, ''));

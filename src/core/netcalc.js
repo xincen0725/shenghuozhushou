@@ -88,7 +88,7 @@
     var base = parseIpv4(info.network);
     var step = Math.pow(2, 32 - np);
     var count = Math.pow(2, np - info.prefix);
-    if (count > 65536) return { ok: false, reason: 'too-many' };
+    if (count >= 65536) return { ok: false, reason: 'too-many' };
     var list = [];
     for (var i = 0; i < count; i++) {
       var net = (base + i * step) >>> 0;
@@ -346,7 +346,7 @@
       return { ok: false, reason: 'invalid-prefix' };
     }
     var count = B1 << BigInt(np - info.prefix);
-    if (count > B65536) return { ok: false, reason: 'too-many' };
+    if (count >= B65536) return { ok: false, reason: 'too-many' };
     var totalN = Number(count);
     var base = ipv6ToBigInt(info.network);
     var step = B1 << BigInt(128 - np);

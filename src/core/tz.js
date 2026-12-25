@@ -209,7 +209,12 @@
     var utcMs = naive - off * 60000;
     var off2 = offsetMinutes(zone, utcMs);
     if (off2 !== off) utcMs = naive - off2 * 60000;
-    return { ok: true, utcMs: utcMs, offset: off2 };
+    var local = new Date(utcMs + offsetMinutes(zone, utcMs) * 60000);
+    if (local.getUTCFullYear() !== year || local.getUTCMonth() + 1 !== month || local.getUTCDate() !== day
+      || local.getUTCHours() !== hour || local.getUTCMinutes() !== minute || local.getUTCSeconds() !== second) {
+      return { ok: false, reason: 'nonexistent-local-time' };
+    }
+    return { ok: true, utcMs: utcMs, offset: offsetMinutes(zone, utcMs) };
   }
 
   function convert(utcMs, ids) {
@@ -228,13 +233,12 @@
     /* 偏移写法容错：+08:00、08:00、UTC+8 都按「UTC+08:00」口径匹配 */
     var m = /^(?:utc)?([+-]?\d{1,2})(?::(\d{2}))?$/.exec(needle);
     if (m) {
-      var offText = formatOffset(Number(m[1]) * 60 + (m[2] ? Number(m[2]) : 0)).toLowerCase();
-      var num = Number(m[1]);
-      var min = m[2] ? Number(m[2]) : 0;
+      var sign = /^-/.test(m[1]) ? -1 : 1;
+      var offMinutes = sign * (Math.abs(Number(m[1])) * 60 + (m[2] ? Number(m[2]) : 0));
+      var offText = formatOffset(offMinutes).toLowerCase();
       return ZONES.filter(function (z) {
-        return formatOffset(z.std).toLowerCase() === offText
-          || (num === 0 && z.std === 0);
-      }) ;
+        return z.std === offMinutes;
+      });
     }
     return ZONES.filter(function (z) {
       return z.id.toLowerCase().indexOf(needle) >= 0

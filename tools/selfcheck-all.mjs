@@ -361,6 +361,15 @@ ok('conv slug 保留中文', CV.slugify('Hello 世界 foo!', '-') === 'hello-世
 ok('conv 文本统计', (function () { const r = CV.textStats('你好 ab cdef\n线二\n\n段三'); return r.chinese === 6 && r.words === 8 && r.lines === 4 && r.paras === 2; })(), JSON.stringify(CV.textStats('你好 ab cdef\n线二\n\n段三')));
 ok('conv 排序自然序', CV.sortLines('b\na\nc10\nc2', 'natural') === 'a\nb\nc2\nc10', CV.sortLines('b\na\nc10\nc2', 'natural'));
 ok('conv 行去重', (function () { const r = CV.dedupeLines('a\nb\na'); return r.split('\n').length === 2; })(), '');
+ok('conv 行去重原型键', CV.dedupeLines('__proto__\ntoString\n__proto__\nfoo') === '__proto__\ntoString\nfoo', '');
+ok('world +00 国际前缀', W.parsePhone('+0012125550123').ok === true, '');
+ok('world E.164 15 位上限', W.parsePhone('+1212555012345678').ok === false, '');
+ok('world 共享区号标记', (function () { const r = W.parsePhone('+12125550123'); return !!(r.sharedDial && r.sharedDial.length > 1); })(), '');
+ok('tz 夏令时空洞拒绝', T.localToUtc('America/New_York', '2026-03-08', '02:30').reason === 'nonexistent-local-time', '');
+ok('tz 负偏移搜索', T.search('-0:30').length === 0 && T.search('+5:45').length === 1, '');
+ok('hash 64B 候选无 sha3-256', !globalThis.SHT.hash.identify(globalThis.SHT.hash.digest('abc', 'sha3-512').hex).candidates.some((c) => c.algo === 'sha3-256'), '');
+ok('password 周期 4 重复检测', globalThis.SHT.password.strength('Aa1!Aa1!Aa1!Aa1!').warnings.some((w) => /重复/.test(w)), '');
+ok('id nanoid 长度上限 64', globalThis.SHT.id.nanoid(999).length === 64, '');
 ok('conv 单位换算', Math.abs(CV.convertUnit(1, 'km', 'mi', CV.unitTables.length) - 0.621371192) < 1e-9, String(CV.convertUnit(1, 'km', 'mi', CV.unitTables.length)));
 ok('conv 温度换算', CV.tempConvert(100, 'c', 'f') === 212 && CV.tempConvert(32, 'f', 'c') === 0, '');
 ok('conv 进制换算', CV.baseConvert('255', '10', '16') === 'FF' && CV.baseConvert('ff', '16', '2') === '11111111', '');

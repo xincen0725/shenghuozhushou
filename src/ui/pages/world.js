@@ -84,6 +84,9 @@
         ['输入形式', res.international ? '国际格式' : '国内格式']
       ];
       out.appendChild(ui.h.kv(rows));
+      if (res.sharedDial && res.sharedDial.length > 1) {
+        out.appendChild(ui.h.note('国际区号 ' + res.dial + ' 由多个国家或地区共用（' + res.sharedDial.join('、') + '），此处按号码长度规则匹配为 ' + res.countryName + '。', 'warn'));
+      }
       if (!res.lengthOk) {
         out.appendChild(ui.h.note('号码长度不是该地区的常见长度，可能不是有效号码。工具只做格式校验，不判断号码是否真实存在。', 'warn'));
       }

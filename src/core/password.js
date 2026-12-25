@@ -92,7 +92,7 @@
   }
 
   function uniqChars(s) {
-    var seen = {};
+    var seen = Object.create(null);
     var out = '';
     for (var i = 0; i < s.length; i += 1) {
       var ch = s.charAt(i);
@@ -323,7 +323,7 @@
   function hasRepeat(pw) {
     var same = /(.)\1{2,}/.test(pw);
     if (same) return true;
-    for (var size = 1; size <= 3; size += 1) {
+    for (var size = 1; size <= 4; size += 1) {
       for (var i = 0; i + size * 2 <= pw.length; i += 1) {
         if (pw.substr(i, size) === pw.substr(i + size, size)) {
           if (i + size * 3 <= pw.length && pw.substr(i, size) === pw.substr(i + size * 2, size)) return true;

@@ -66,20 +66,23 @@
         step: opts.step || 1,
         inputmode: 'numeric'
       });
-      bind(input, opts, function () {
+      function clamped() {
         var n = Number(input.value);
-        return isFinite(n) ? n : opts.min;
+        if (!isFinite(n)) return opts.min;
+        if (opts.min !== undefined && n < opts.min) return opts.min;
+        if (opts.max !== undefined && n > opts.max) return opts.max;
+        return n;
+      }
+      bind(input, opts, clamped);
+      input.addEventListener('change', function () {
+        var v = clamped();
+        if (Number(input.value) !== v) input.value = v;
+        if (opts.onChange) opts.onChange(v, opts);
       });
       var node = opts.label ? wrap(opts.label, input, opts.hint) : input;
       return {
         el: node, input: input,
-        get: function () {
-          var n = Number(input.value);
-          if (!isFinite(n)) return opts.min;
-          if (opts.min !== undefined && n < opts.min) return opts.min;
-          if (opts.max !== undefined && n > opts.max) return opts.max;
-          return n;
-        },
+        get: clamped,
         set: function (v) { input.value = v; }
       };
     },

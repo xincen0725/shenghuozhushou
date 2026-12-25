@@ -225,13 +225,14 @@
 
   function openPalette(pages, query) {
     if (palette.root) return;
+    closeDrawer();
     palette.pages = pages;
     palette.restore = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    var list = el('ul', { attrs: { role: 'listbox', id: 'sht-palette-list' } });
     var input = el('input', {
       type: 'text', placeholder: '输入工具名或关键字', value: query || '',
-      attrs: { 'aria-label': '命令面板搜索', role: 'combobox', 'aria-expanded': 'true' }
+      attrs: { 'aria-label': '命令面板搜索', role: 'combobox', 'aria-expanded': 'true', 'aria-controls': 'sht-palette-list' }
     });
-    var list = el('ul', { attrs: { role: 'listbox' } });
     var box = el('div', { class: 'palette', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': '命令面板' } }, [
       input, list, el('div', { class: 'palette-foot', text: '↑ ↓ 选择 · Enter 打开 · Esc 关闭' })
     ]);
@@ -331,7 +332,11 @@
       var btn = li.querySelector('button');
       if (!btn) return;
       btn.setAttribute('aria-selected', i === palette.cursor ? 'true' : 'false');
-      if (i === palette.cursor) btn.scrollIntoView({ block: 'nearest' });
+      btn.id = 'sht-palette-opt-' + i;
+      if (i === palette.cursor) {
+        palette.input.setAttribute('aria-activedescendant', btn.id);
+        btn.scrollIntoView({ block: 'nearest' });
+      }
     });
   }
 
@@ -351,6 +356,7 @@
       go(palette.items[palette.cursor].id);
     } else if (ev.key === 'Escape') {
       ev.preventDefault();
+      ev.stopPropagation();
       closePalette();
     }
   }

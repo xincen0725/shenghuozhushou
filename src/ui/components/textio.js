@@ -54,9 +54,11 @@
     if (o.decode) actions.appendChild(ui.h.button(o.decodeLabel || '解码', function () { run(o.decode); }));
     if (o.extra) o.extra.forEach(function (b) { actions.appendChild(b); });
     actions.appendChild(ui.h.button('复制输出', function () {
+      if (!out.textContent) { ui.toast('没有可复制的内容', 'bad'); return; }
       ui.copy(out.textContent).then(function (ok) { ui.toast(ok ? '已复制输出' : '复制未完成，可选择后手动复制', ok ? '' : 'bad'); });
     }, 'ghost'));
     actions.appendChild(ui.h.button('用输出替换输入', function () {
+      if (out.dataset.kind !== 'ok' || !out.textContent) { ui.toast('没有可替换的成功输出', 'bad'); return; }
       input.value = out.textContent;
       input.focus();
     }, 'ghost'));

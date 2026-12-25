@@ -287,8 +287,8 @@
     if (!subtle) return subtleFail();
     var name = normHmacAlgo(hash || 'SHA-256');
     if (!name) return { ok: false, reason: 'bad-hash' };
-    var iter = iterations === undefined ? 200000 : Math.floor(iterations);
-    if (!(iter >= 1)) return { ok: false, reason: 'bad-iterations' };
+    var iter = iterations === undefined ? 200000 : Number(iterations);
+    if (!Number.isInteger(iter) || !(iter >= 1)) return { ok: false, reason: 'bad-iterations' };
     var len = bits === undefined ? 256 : Math.floor(bits);
     if (!(len >= 8 && len <= 4096 && len % 8 === 0)) return { ok: false, reason: 'bad-bits' };
     try {
@@ -321,8 +321,8 @@
     var subtle = getSubtle();
     if (!subtle) return subtleFail();
     var o = opts || {};
-    var iter = o.iterations === undefined ? 200000 : Math.floor(o.iterations);
-    if (!(iter >= 1 && iter <= 0xffffffff)) return { ok: false, reason: 'bad-iterations' };
+    var iter = o.iterations === undefined ? 200000 : Number(o.iterations);
+    if (!Number.isInteger(iter) || !(iter >= 1 && iter <= 0xffffffff)) return { ok: false, reason: 'bad-iterations' };
     var salt = randomBytes(SALT_LEN);
     if (!salt) return { ok: false, reason: 'random-unavailable' };
     var keyBytes = await deriveKey(pass, salt, { iterations: iter });
@@ -351,27 +351,33 @@
     var salt = raw.subarray(0, SALT_LEN);
     var iv = raw.subarray(SALT_LEN, SALT_LEN + IV_LEN);
     var head = SALT_LEN + IV_LEN;
-    var iter = 200000, ctOffset = head;
-    /* 新格式：固定偏移处有迭代标记段；旧格式该处是密文首字节，命中标记的概率约 1/256·(4B 任一) < 2^-32，
-       且旧密文段不可能恰好同时满足 4 字节全结构，回退解失败时也不会误判（GCM 认证会拒绝） */
+    var attempts = [{ iterations: 200000, offset: head }];
+    /* 新格式：固定偏移处有标记 0x1A + 4B 迭代数。旧格式该偏移是密文首字节，
+       约 1/256 概率同为 0x1A，后 4 字节也可能是任意整数，所以不能仅凭标记直接派生：
+       合理迭代数先试新格式、再回退旧格式；异常大数则先试旧格式，避免误判导致超长派生。 */
+    var markedIter = null;
     if (raw.length > head + ITER_LEN && raw[head] === ITER_MARK) {
       var n = ((raw[head + 1] << 24) | (raw[head + 2] << 16) | (raw[head + 3] << 8) | raw[head + 4]) >>> 0;
-      if (n >= 1 && n <= 0xffffffff) {
-        iter = n;
-        ctOffset = head + ITER_LEN;
-      }
+      if (n >= 1 && n <= 0xffffffff) markedIter = n;
     }
-    var ct = raw.subarray(ctOffset);
-    if (ct.length < 16) return { ok: false, text: '', error: 'bad-payload' };
-    var keyBytes = await deriveKey(pass, salt, { iterations: iter });
-    if (!keyBytes) return subtleFail();
-    try {
-      var key = await subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
-      var pt = new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, ct));
-      return { ok: true, text: utf8Decode(pt) };
-    } catch (e) {
-      return { ok: false, text: '', error: 'auth-failed' };
+    if (markedIter !== null) {
+      var marked = { iterations: markedIter, offset: head + ITER_LEN };
+      if (markedIter <= 1000000) attempts.unshift(marked);
+      else attempts.push(marked);
     }
+    for (var ai = 0; ai < attempts.length; ai += 1) {
+      var attempt = attempts[ai];
+      var ct = raw.subarray(attempt.offset);
+      if (ct.length < 16) continue;
+      var keyBytes = await deriveKey(pass, salt, { iterations: attempt.iterations });
+      if (!keyBytes) return subtleFail();
+      try {
+        var key = await subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+        var pt = new Uint8Array(await subtle.decrypt({ name: 'AES-GCM', iv: iv, tagLength: 128 }, key, ct));
+        return { ok: true, text: utf8Decode(pt) };
+      } catch (e) { /* 尝试下一种负载格式 */ }
+    }
+    return { ok: false, text: '', error: 'auth-failed' };
   }
 
   /* ---------- Blowfish / EksBlowfish 核心 ---------- */

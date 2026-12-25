@@ -45,6 +45,7 @@
     for (var i = 0; i < segs.length; i++) {
       var rec = normalizeSeg(segs[i]);
       if (!rec) { dropped += 1; continue; }
+      if (map.has(rec.seg)) { dropped += 1; continue; }
       map.set(rec.seg, rec);
     }
     var lengths = Array.from(new Set(Array.from(map.keys()).map(function (k) { return k.length; })))

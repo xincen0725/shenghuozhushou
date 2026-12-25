@@ -26,6 +26,7 @@
   }
 
   function rngOf(seed) {
+    if (typeof seed === 'function') return seed;
     var s = (typeof seed === 'number' && isFinite(seed)) ? (Math.floor(seed) >>> 0) : 0;
     if (!s) return function () { return Math.random(); };
     return function () {
@@ -569,21 +570,21 @@
     switch (f) {
       case 'name': return nameEnOf(rng);
       case 'nameZh': return nameZhOf(rng);
-      case 'email': return email({ local: 'user' + i, domain: 'example.com' }).value;
+      case 'email': return email({ seed: rng, local: 'user' + i, domain: 'example.com' }).value;
       case 'phone': return '1' + (3 + intOf(rng, 7)) + digitStr(rng, 9);
-      case 'ipv4': return ipv4({ private: intOf(rng, 2) === 1 }).value;
-      case 'ipv6': return ipv6().value;
-      case 'mac': return macAddress({}).value;
+      case 'ipv4': return ipv4({ seed: rng, private: intOf(rng, 2) === 1 }).value;
+      case 'ipv6': return ipv6({ seed: rng }).value;
+      case 'mac': return macAddress({ seed: rng }).value;
       case 'uuid': return uuid4(rng);
-      case 'idCard': return idCard({}).value;
-      case 'uscc': return uscc({}).value;
-      case 'card': return cardNumber({ brand: pick(rng, ['visa', 'mastercard', 'unionpay', 'amex', 'jcb', 'diners']) }).value;
+      case 'idCard': return idCard({ seed: rng }).value;
+      case 'uscc': return uscc({ seed: rng }).value;
+      case 'card': return cardNumber({ seed: rng, brand: pick(rng, ['visa', 'mastercard', 'unionpay', 'amex', 'jcb', 'diners']) }).value;
       case 'date': return new Date(Date.UTC(2000, 0, 1) + intOf(rng, 9000) * 86400000).toISOString().slice(0, 10);
       case 'int': return intOf(rng, 10000);
       case 'float': return Math.round(rng() * 100000) / 100;
       case 'bool': return rng() < 0.5;
-      case 'company': return companyEn({}).value;
-      case 'address': return addressZh({}).value;
+      case 'company': return companyEn({ seed: rng }).value;
+      case 'address': return addressZh({ seed: rng }).value;
       case 'city': return REGION_MAP[pick(rng, REGION_KEYS)];
       case 'province': return PROV_MAP[String(pick(rng, REGION_KEYS)).slice(0, 2)] || '';
       default: return '';

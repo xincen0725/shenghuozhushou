@@ -69,7 +69,7 @@
       }
       if (!ui.h.callable(FN[st.kind])) return { ok: false, reason: 'not-loaded' };
       for (var i = 0; i < want; i += 1) {
-        var raw = st.kind === 'nanoid' ? SHT.id.nanoid(st.naSize) : SHT.id[st.kind]();
+        var raw = st.kind === 'nanoid' ? SHT.id.nanoid(Math.max(1, Math.min(64, Math.round(st.naSize)))) : SHT.id[st.kind]();
         if (!raw) return { ok: false, reason: 'failed' };
         list.push({ value: fmtOne(String(raw), st.kind, format) });
       }
@@ -403,14 +403,17 @@
     var uriOut = outArea('otpauth 链接');
     var timer = null;
     var alive = false;
+    var metaBox = el('div', { class: 'mt12' });
+    slot.appendChild(metaBox);
     function tick() {
-      clear(slot);
-      if (!ui.h.callable('crypt.totp')) { slot.appendChild(note('TOTP 模块未加载', 'warn')); return; }
+      if (!ui.h.callable('crypt.totp')) { metaBox.textContent = ''; metaBox.appendChild(note('TOTP 模块未加载', 'warn')); return; }
       var res = SHT.crypt.totp(secretIn.get().trim(), { digits: Number(digitIn.get()), period: periodIn.get(), algo: algoIn.get() });
       if (!res || res.ok === false) {
         codeBox.textContent = '------';
         remainText.textContent = ui.reason(res && res.reason || 'bad-secret');
-        slot.appendChild(note(ui.reason(res && res.reason || 'bad-secret'), 'warn'));
+        metaBox.textContent = '';
+        metaBox.appendChild(note(ui.reason(res && res.reason || 'bad-secret'), 'warn'));
+        uriOut.show('');
         return;
       }
       codeBox.textContent = String(res.code || '').replace(/(.{3})(?=.)/g, '$1 ');
@@ -422,8 +425,11 @@
       ring.style.setProperty('--pct', String(pct));
       ring.dataset.pct = pct.toFixed(2);
       ring.dataset.alive = '1';
-      slot.appendChild(el('div', { class: 'mt12' }, ui.h.kv([['计数器', res.counter], ['算法', algoIn.get()]])));
-      uriOut.show(ui.h.callable('crypt.otpauthUri') ? SHT.crypt.otpauthUri(secretIn.get().trim(), issuerIn.get(), accountIn.get(), { algo: algoIn.get(), digits: Number(digitIn.get()), period: periodIn.get() }) : '');
+      metaBox.textContent = '';
+      metaBox.appendChild(ui.h.kv([['计数器', res.counter], ['算法', algoIn.get()]]));
+      /* 静态链接只在内容变化时更新，避免 500ms 定时刷新重建 DOM 打断选择与复制 */
+      var uriText = ui.h.callable('crypt.otpauthUri') ? SHT.crypt.otpauthUri(secretIn.get().trim(), issuerIn.get(), accountIn.get(), { algo: algoIn.get(), digits: Number(digitIn.get()), period: periodIn.get() }) : '';
+      if (uriOut.textContent !== uriText) uriOut.show(uriText);
     }
     function stopLoop() { if (timer) clearInterval(timer); timer = null; ring.dataset.alive = '0'; }
     function startLoop() {

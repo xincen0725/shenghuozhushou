@@ -146,7 +146,7 @@
     var table = {
       16: ['md5'], 20: ['sha1', 'ripemd160'], 28: ['sha224'],
       32: ['sha256', 'blake2s', 'sha3-256'], 48: ['sha384'],
-      64: ['sha512', 'sha3-256', 'sha3-512'],
+      64: ['sha512', 'sha3-512'],
       4: ['crc32']
     };
     if (isB64) {
@@ -159,11 +159,12 @@
         });
       }
     } else if (hexLike) {
-      var seen = {};
+      var seen = Object.create(null);
       var list = table[byteLen];
       if (list) {
-        cands = list.filter(function (a) { if (seen[a]) return false; seen[a] = 1; return true; }).map(function (a, i) {
-          return { algo: a, confidence: i === 0 ? 0.8 : 0.5, reason: '十六进制长度 ' + byteLen + ' 字节' };
+        /* 同长度候选仅凭摘要无法区分，置信度一致而不按注册顺序暗示 80% */
+        cands = list.filter(function (a) { if (seen[a]) return false; seen[a] = 1; return true; }).map(function (a) {
+          return { algo: a, confidence: 0.5, reason: '十六进制长度 ' + byteLen + ' 字节' };
         });
       }
     }

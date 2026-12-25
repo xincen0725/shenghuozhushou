@@ -344,14 +344,25 @@
 
   function unicodeUnescape(value) {
     var s = value === null || value === undefined ? '' : String(value);
-    var pattern = new RegExp(BS + BS + 'u\\{([0-9a-fA-F]{1,6})\\}|' + BS + BS + 'u([0-9a-fA-F]{4})|'
-      + BS + BS + 'x([0-9a-fA-F]{2})|&#[xX]([0-9a-fA-F]{1,6});|&#([0-9]{1,7});', 'g');
-    var text = s.replace(pattern, function (all, brace, u4, x2, hexEnt, decEnt) {
-      var raw = brace || u4 || x2 || hexEnt || decEnt;
-      if (!raw) return all;
-      var code = parseInt(raw, brace || hexEnt ? 16 : (decEnt ? 10 : 16));
-      if (!isFinite(code) || code < 0 || code > 0x10ffff) return all;
-      try { return String.fromCodePoint(code); } catch (e) { return all; }
+    var pattern = new RegExp('(' + BS + BS + '+)(?:u\\{([0-9a-fA-F]{1,6})\\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2}))|&#[xX]([0-9a-fA-F]{1,6});|&#([0-9]{1,7});', 'g');
+    var text = s.replace(pattern, function (all, slashes, brace, u4, x2, hexEnt, decEnt) {
+      if (slashes !== undefined) {
+        /* 偶数个反斜杠表示字面反斜杠，其后的 u/x 不是转义序列；
+           但 HTML 实体 &#...; 不受反斜杠影响，需保留原始前缀 */
+        var half = Math.floor(slashes.length / 2);
+        var literal = BS.repeat(half);
+        if (slashes.length % 2 === 0) return literal + all.slice(slashes.length);
+        var raw = brace || u4 || x2;
+        var code = parseInt(raw, 16);
+        if (!isFinite(code) || code < 0 || code > 0x10ffff) return literal + all.slice(slashes.length);
+        try { return literal + String.fromCodePoint(code) + (hexEnt ? '&#x' + hexEnt + ';' : (decEnt ? '&#' + decEnt + ';' : '')); }
+        catch (e) { return literal + all.slice(slashes.length); }
+      }
+      var ent = hexEnt || decEnt;
+      if (!ent) return all;
+      var num = parseInt(ent, hexEnt ? 16 : 10);
+      if (!isFinite(num) || num < 0 || num > 0x10ffff) return all;
+      try { return String.fromCodePoint(num); } catch (e) { return all; }
     });
     return { ok: true, text: text };
   }
@@ -377,6 +388,7 @@
     var payload = jsonFromB64Url(parts[1]);
     if (!header.ok) return fail('bad-token', 'header segment');
     if (!payload.ok) return fail('bad-token', 'payload segment');
+    if (!bytesFromB64(parts[2], true)) return fail('bad-token', 'signature segment');
     var exp = payload.value && typeof payload.value === 'object' ? payload.value.exp : undefined;
     var expired = typeof exp === 'number' && isFinite(exp) ? exp * 1000 < Date.now() : false;
     return {
@@ -451,15 +463,17 @@
     var need = false;
     if (!s.length) need = true;
     else if (/^\s|\s$/.test(s)) need = true;
-    else if (/^[0-9]/.test(s)) need = true;
+    /* YAML 1.1/1.2 隐式数字、布尔、空值与特殊浮点标量必须加引号，避免往返类型漂移 */
+    else if (/^[0-9+\-.]/.test(s)) need = true;
     else if (/[:#]/.test(s)) need = true;
     else if (/^[-?*&!|>'"%@`{}\[\],]/.test(s)) need = true;
     else if (/(?:^|[\s])#/.test(s)) need = true;
-    else if (/^(?:true|false|null|yes|no|on|off|~)$/i.test(s)) need = true;
-    else if (/[\u0000-\u001f"\\]/.test(s)) need = true;
+    else if (/^(?:true|false|null|yes|no|on|off|y|n|~|\.inf|\.nan|\.Inf|\.INF|\.NaN|\.NAN|[+-]?\.(?:inf|nan))$/i.test(s)) need = true;
+    else if (/[\u0000-\u001f\u0085\u00a0\u2028\u2029"\\]/.test(s)) need = true;
     if (!need) return s;
     var body = s.replace(/\\/g, BS + BS).replace(/"/g, BS + '"')
-      .replace(/\n/g, BS + 'n').replace(/\r/g, BS + 'r').replace(/\t/g, BS + 't');
+      .replace(/\n/g, BS + 'n').replace(/\r/g, BS + 'r').replace(/\t/g, BS + 't')
+      .replace(/\u0085/g, BS + 'N').replace(/\u00a0/g, BS + '_').replace(/\u2028/g, BS + 'L').replace(/\u2029/g, BS + 'P');
     return '"' + body + '"';
   }
 

@@ -121,7 +121,7 @@
       for (var v = range[0]; v <= range[1]; v += step) out.push(v);
     }
     /* 去重 + 范围校验 */
-    var seen = {};
+    var seen = Object.create(null);
     var clean = [];
     for (var ci = 0; ci < out.length; ci += 1) {
       var val = out[ci];
@@ -391,7 +391,7 @@
   }
 
   function dedupeLines(text) {
-    var seen = {};
+    var seen = Object.create(null);
     return String(text || '').split(/\r?\n/).filter(function (line) {
       if (seen[line]) return false;
       seen[line] = 1;
@@ -401,9 +401,20 @@
 
   /* ---------- 单位与进制 ---------- */
 
-  var LENGTH = { mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344 };
-  var WEIGHT = { mg: 1e-6, g: 0.001, kg: 1, t: 1000, oz: 0.028349523, lb: 0.45359237 };
-  var STORAGE = { B: 1, KB: 1024, MB: 1048576, GB: 1073741824, TB: 1099511627776, KiB: 1024, MiB: 1048576, GiB: 1073741824, TiB: 1099511627776 };
+  var LENGTH = {
+    mm: 0.001, cm: 0.01, m: 1, km: 1000, in: 0.0254, ft: 0.3048, yd: 0.9144, mi: 1609.344,
+    shi_cun: 1 / 30, shi_chi: 1 / 3, shi_zhang: 10 / 3, shi_li: 500
+  };
+  var WEIGHT = {
+    mg: 1e-6, g: 0.001, kg: 1, t: 1000, oz: 0.028349523, lb: 0.45359237,
+    shi_liang: 0.05, shi_jin: 0.5, shi_dan: 50
+  };
+  var AREA = { m2: 1, km2: 1e6, cm2: 1e-4, ha: 1e4, acre: 4046.8564224, mu: 2000 / 3 };
+  var STORAGE = {
+    B: 1, KB: 1024, MB: 1048576, GB: 1073741824, TB: 1099511627776,
+    KiB: 1024, MiB: 1048576, GiB: 1073741824, TiB: 1099511627776,
+    kB: 1000, mB: 1000000, gB: 1e9, tB: 1e12
+  };
 
   function convertUnit(value, from, to, table) {
     var n = Number(value);
@@ -475,7 +486,7 @@
     baseConvert: baseConvert,
     formatUnit: formatUnit,
     CASE_KINDS: Object.keys(CASE_MAP),
-    unitTables: { length: LENGTH, weight: WEIGHT, storage: STORAGE }
+    unitTables: { length: LENGTH, weight: WEIGHT, area: AREA, storage: STORAGE }
   };
 
   if (typeof module === 'object' && module.exports) module.exports = SHT.conv;

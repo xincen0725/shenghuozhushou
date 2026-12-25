@@ -64,7 +64,18 @@
     function split() {
       if (!guard(splitSlot)) return;
       if (!ui.h.callable('netcalc.subnets')) { splitSlot.appendChild(ui.h.note('子网拆分模块未加载。', 'warn')); return; }
-      var res = SHT.netcalc.subnets(addrIn.get().trim(), prefixIn.get());
+      var input = addrIn.get().trim();
+      var np = Number(prefixIn.get());
+      var info = ui.h.callable('netcalc.parseCidr') ? SHT.netcalc.parseCidr(input) : null;
+      if (info && info.ok && Number.isInteger(np) && np >= info.prefix && np <= (info.family === 'ipv6' ? 128 : 32)) {
+        var isV6 = String(info.family || '').indexOf('6') >= 0;
+        var est = isV6 ? (1n << BigInt(np - info.prefix)) : Math.pow(2, np - info.prefix);
+        if (est > 1024) {
+          splitSlot.appendChild(ui.h.note('拆分结果超过 1024 个子网，请提高新前缀长度后重试。', 'warn'));
+          return;
+        }
+      }
+      var res = SHT.netcalc.subnets(input, prefixIn.get());
       var list = ui.h.okList(res);
       if (!list) { splitSlot.appendChild(ui.h.note(ui.reason(ui.h.failOf(res) || 'bad-prefix'), 'warn')); return; }
       if (list.length > 1024) {

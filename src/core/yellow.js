@@ -76,10 +76,20 @@
   function assignIds(items, kind) {
     var prefix = kind === 'biz' ? 'b' : 's';
     var used = new Set();
-    items.forEach(function (it) {
-      if (it.id) used.add(it.id);
-    });
     var seq = 0;
+    items.forEach(function (it) {
+      if (!it.id) return;
+      /* 导入数据中的重复 id 重新分配，避免导出再导入产生重复主键 */
+      if (used.has(it.id)) {
+        var candidate;
+        do {
+          seq += 1;
+          candidate = prefix + String(seq).padStart(4, '0');
+        } while (used.has(candidate));
+        used.add(candidate);
+        it.id = candidate;
+      } else used.add(it.id);
+    });
     items.forEach(function (it) {
       if (it.id) return;
       var candidate;
@@ -229,24 +239,51 @@
     return raw;
   }
 
+  /* RFC 4180：引号字段内允许换行与转义双引号，按逻辑记录切分并记录起始物理行号 */
+  function splitCsvRecords(text) {
+    var recs = [];
+    var cur = '';
+    var quoted = false;
+    var line = 1;
+    var start = 1;
+    for (var i = 0; i < text.length; i += 1) {
+      var ch = text.charAt(i);
+      if (ch === '"') {
+        if (quoted && text.charAt(i + 1) === '"') { cur += '""'; i += 1; }
+        else { quoted = !quoted; cur += ch; }
+      } else if (!quoted && (ch === '\n' || ch === '\r')) {
+        recs.push({ line: start, text: cur });
+        if (ch === '\r' && text.charAt(i + 1) === '\n') i += 1;
+        cur = '';
+        line += 1;
+        start = line;
+      } else {
+        if (ch === '\n') line += 1;
+        cur += ch;
+      }
+    }
+    recs.push({ line: start, text: cur });
+    return recs;
+  }
+
   function importCsv(kind, text) {
     return Promise.resolve().then(function () {
       if (!isKind(kind)) return { ok: false, reason: 'invalid-kind' };
       if (typeof text !== 'string') return { ok: false, reason: 'invalid-format' };
-      var lines = text.replace(/^\uFEFF/, '').split(/\r\n|\n|\r/);
+      var lines = splitCsvRecords(text.replace(/^\uFEFF/, ''));
       var start = 0;
-      while (start < lines.length && !lines[start].trim()) start += 1;
+      while (start < lines.length && !lines[start].text.trim()) start += 1;
       if (start >= lines.length) return { ok: true, added: 0, skipped: 0, errors: [], meta: null };
-      var idx = headerIndex(splitCsvLine(lines[start]), kind);
-      if (idx.name === undefined) return { ok: false, reason: 'missing-header', errors: [{ line: start + 1, msg: '表头缺少 name 列' }] };
+      var idx = headerIndex(splitCsvLine(lines[start].text), kind);
+      if (idx.name === undefined) return { ok: false, reason: 'missing-header', errors: [{ line: lines[start].line, msg: '表头缺少 name 列' }] };
       var got = { items: [], errors: [] };
       for (var i = start + 1; i < lines.length; i++) {
-        if (!lines[i].trim()) continue;
-        var raw = rowToRaw(splitCsvLine(lines[i]), idx, kind);
+        if (!lines[i].text.trim()) continue;
+        var raw = rowToRaw(splitCsvLine(lines[i].text), idx, kind);
         var item = normalizeItem(raw, kind);
-        if (!item) { got.errors.push({ line: i + 1, msg: '名称缺失' }); continue; }
+        if (!item) { got.errors.push({ line: lines[i].line, msg: '名称缺失' }); continue; }
         if (kind === 'site' && !isUrl(item.url)) {
-          got.errors.push({ line: i + 1, msg: '网址缺失或非法' });
+          got.errors.push({ line: lines[i].line, msg: '网址缺失或非法' });
           continue;
         }
         got.items.push(item);

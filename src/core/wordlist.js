@@ -214,7 +214,7 @@
   ];
 
   function unique(list) {
-    var seen = {};
+    var seen = Object.create(null);
     var out = [];
     for (var i = 0; i < list.length; i += 1) {
       var w = String(list[i] || '');

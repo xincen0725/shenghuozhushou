@@ -340,17 +340,36 @@
 
   function scaledToNumber(big, exp) { return Number(scaleText(big, exp)); }
 
+  /* 科学计数法按十进制定点展开，不走 Number 浮点，避免大数精度丢失与 Infinity→BigInt 崩溃 */
+  function parseSciScaled(raw, exp) {
+    var m = /^(\d+(?:\.\d*)?|\.\d+)[eE]([+-]?\d+)$/.exec(raw);
+    if (!m) return null;
+    var mant = m[1];
+    var shift = Number(m[2]);
+    if (!Number.isInteger(shift) || shift < -1000 || shift > 1000) return null;
+    var dot = mant.indexOf('.');
+    var frac = dot < 0 ? 0 : mant.length - dot - 1;
+    var digits = mant.replace('.', '').replace(/^0+(?=\d)/, '');
+    var pointExp = shift - frac + exp;
+    if (pointExp < 0) {
+      var cut = -pointExp;
+      if (digits.slice(-cut).replace(/0/g, '')) return null;
+      digits = digits.slice(0, -cut);
+    } else if (pointExp > 0) {
+      digits += '0'.repeat(Math.min(pointExp, 1000));
+    }
+    return BigInt(digits || '0');
+  }
+
   function toBase(amount, code) {
     var b = cryptoBase(code);
     if (!b) return { ok: false, reason: 'unknown-currency' };
     var scaled = parseScaled(amount, b.exp);
     if (scaled === null) {
-      /* 纯十进制写法解析失败意味着精度超出最小单位，拒绝而不是静默舍入 */
       var raw = String(amount === null || amount === undefined ? '' : amount).trim().replace(/,/g, '');
       if (/^\d+(\.\d+)?$/.test(raw)) return { ok: false, reason: 'bad-amount' };
-      var n = toNumber(amount);
-      if (n === null || n < 0) return { ok: false, reason: 'bad-amount' };
-      scaled = BigInt(Math.round(n * Math.pow(10, b.exp)));
+      scaled = parseSciScaled(raw, b.exp);
+      if (scaled === null) return { ok: false, reason: 'bad-amount' };
     }
     if (scaled < 0n) return { ok: false, reason: 'bad-amount' };
     var text = scaleText(scaled, 0).replace(/\B(?=(\d{3})+(?!\d))/g, ',');

@@ -90,14 +90,23 @@
   }
 
   function reindex(ranges, dropped, metaIn) {
-    ranges.sort(function (a, b) { return a.s - b.s; });
-    db.ranges = ranges;
-    db.starts = ranges.map(function (r) { return r.s; });
+    /* 按起点稳定排序，丢弃重叠区间（保留先导入者），避免二分查找取到任意重叠段 */
+    var indexed = ranges.map(function (r, i) { return { r: r, i: i }; });
+    indexed.sort(function (a, b) { return a.r.s - b.r.s || a.i - b.i; });
+    var clean = [];
+    var maxEnd = -1;
+    for (var i = 0; i < indexed.length; i += 1) {
+      var rec = indexed[i].r;
+      if (rec.s <= maxEnd) dropped += 1;
+      else { clean.push(rec); maxEnd = rec.e; }
+    }
+    db.ranges = clean;
+    db.starts = clean.map(function (r) { return r.s; });
     var meta = metaIn && typeof metaIn === 'object' ? metaIn : {};
     db.meta = {
       source: pick(meta.source) || '未标注来源',
       updatedAt: pick(meta.updatedAt),
-      count: ranges.length,
+      count: clean.length,
       dropped: dropped,
       format: pick(meta.format) || 'json'
     };

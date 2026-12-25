@@ -215,7 +215,7 @@
   var NANO_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
 
   function nanoid(size, alphabet) {
-    var n = size == null ? 21 : Math.max(1, Math.floor(Number(size) || 21));
+    var n = size == null ? 21 : Math.max(1, Math.min(64, Math.floor(Number(size) || 21)));
     var alpha = alphabet && String(alphabet).length >= 2 ? String(alphabet) : NANO_ALPHABET;
     if (alpha.length === 64) {
       /* 2 的幂字母表用低 6 位，无拒绝采样 */

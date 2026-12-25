@@ -8,9 +8,10 @@
   function el(tag, props, kids) { return ui.h.el(tag, props, kids); }
 
   var UNITS = [
-    { kind: 'length', label: '长度', tableKey: 'length', units: { mm: '毫米', cm: '厘米', m: '米', km: '公里', in: '英寸', ft: '英尺', yd: '码', mi: '英里' }, def: 'm', to: 'km' },
-    { kind: 'weight', label: '重量', tableKey: 'weight', units: { mg: '毫克', g: '克', kg: '公斤', t: '吨', oz: '盎司', lb: '磅' }, def: 'kg', to: 'lb' },
-    { kind: 'storage', label: '存储', tableKey: 'storage', units: { B: '字节', KB: 'KB', MB: 'MB', GB: 'GB', TB: 'TB', KiB: 'KiB', MiB: 'MiB', GiB: 'GiB', TiB: 'TiB' }, def: 'MB', to: 'GB' },
+    { kind: 'length', label: '长度', tableKey: 'length', units: { mm: '毫米', cm: '厘米', m: '米', km: '公里', in: '英寸', ft: '英尺', yd: '码', mi: '英里', shi_cun: '市寸', shi_chi: '市尺', shi_zhang: '市丈', shi_li: '市里' }, def: 'm', to: 'km' },
+    { kind: 'weight', label: '重量', tableKey: 'weight', units: { mg: '毫克', g: '克', kg: '公斤', t: '吨', oz: '盎司', lb: '磅', shi_liang: '市两', shi_jin: '市斤', shi_dan: '市担' }, def: 'kg', to: 'lb' },
+    { kind: 'area', label: '面积', tableKey: 'area', units: { m2: '平方米', km2: '平方公里', cm2: '平方厘米', ha: '公顷', acre: '英亩', mu: '亩' }, def: 'm2', to: 'mu' },
+    { kind: 'storage', label: '存储', tableKey: 'storage', units: { B: '字节', KB: 'KB（1024）', MB: 'MB（1024）', GB: 'GB（1024）', TB: 'TB（1024）', KiB: 'KiB', MiB: 'MiB', GiB: 'GiB', TiB: 'TiB', kB: 'kB（1000）', mB: 'mB（1000）', gB: 'gB（1000）', tB: 'tB（1000）' }, def: 'MB', to: 'GB' },
     { kind: 'temp', label: '温度', tableKey: 'temp', units: { c: '摄氏 °C', f: '华氏 °F', k: '开尔文 K' }, def: 'c', to: 'f' }
   ];
 
@@ -31,7 +32,7 @@
     id: 'convert',
     title: '单位与进制',
     group: '生成',
-    desc: '长度、重量、存储、温度换算，以及 2–36 进制互转。',
+    desc: '长度、重量、面积、存储（1000/1024 双口径）、温度换算，含中国市制单位，以及 2–36 进制互转。',
     render: function (host) {
       var stack = ui.h.openPage(host, this);
       var out = el('div');
