@@ -506,7 +506,7 @@
     var rng = rngOf(o.seed);
     var a = pick(rng, String(part('companyA') || 'Global').split(' '));
     var b = pick(rng, String(part('companyB') || 'Group').split(' '));
-    var c = pick(rng, String(part('companyC') || 'Inc.').split(' '));
+    var c = pick(rng, String(part('companyC') || 'Inc.').split('|'));
     var head = o.style === 'short' ? a + ' ' + b : a + ' ' + b + ' ' + c;
     return { ok: true, value: head };
   }

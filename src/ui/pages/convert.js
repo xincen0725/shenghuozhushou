@@ -61,6 +61,11 @@
         if (!isFinite(v)) { out.appendChild(ui.h.note('数值无效，请输入数字', 'warn')); return; }
         var res;
         if (meta.kind === 'temp') {
+          var chk = SHT.conv.tempCheck(v, fromIn.get());
+          if (!chk.ok) {
+            out.appendChild(ui.h.note(chk.reason === 'below-absolute-zero' ? ui.reason('below-absolute-zero') : '单位无效', 'warn'));
+            return;
+          }
           res = SHT.conv.tempConvert(v, fromIn.get(), toIn.get());
         } else {
           res = SHT.conv.convertUnit(v, fromIn.get(), toIn.get(), SHT.conv.unitTables[meta.tableKey]);

@@ -20,7 +20,13 @@
   }
 
   function looksBase32(s) {
-    return /^[A-Z2-7]{8,}={0,6}$/.test(s) && s.length % 8 === 0 && !/^[A-Za-z0-9+/]+$/.test(s);
+    /* RFC 4648 字母表 A-Z2-7；带填充时总长为 8 的倍数，去掉尾部填充后余下长度也应落在合法区间。
+       注意 MZXW6=== 这类短输入只有 5 个有效字符，主体下限应为 4 而非 8 */
+    if (!/^[A-Z2-7]{4,}={0,6}$/.test(s)) return false;
+    if (s.length % 8 !== 0) return false;
+    var body = s.replace(/=+$/, '');
+    var rem = body.length % 8;
+    return rem === 0 || rem === 2 || rem === 4 || rem === 5 || rem === 7;
   }
 
   function looksUrl(s) {
@@ -55,11 +61,12 @@
   }
 
   function isLikelyText(s) {
-    /* 解码结果含大量可打印字符或无控制符 */
+    /* 解码结果含大量可打印字符；U+FFFD 是非法 UTF-8 被替换后的产物，计入不可打印，
+       否则任意随机字节都会被当成「文本」而把普通英文单词误报成 Base64 */
     var bad = 0;
     for (var i = 0; i < s.length; i += 1) {
       var c = s.charCodeAt(i);
-      if (c < 9 || (c > 13 && c < 32)) bad += 1;
+      if (c === 0xfffd || c < 9 || (c > 13 && c < 32)) bad += 1;
     }
     return bad === 0 || bad * 20 < s.length;
   }

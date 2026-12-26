@@ -406,7 +406,7 @@
     shi_cun: 1 / 30, shi_chi: 1 / 3, shi_zhang: 10 / 3, shi_li: 500
   };
   var WEIGHT = {
-    mg: 1e-6, g: 0.001, kg: 1, t: 1000, oz: 0.028349523, lb: 0.45359237,
+    mg: 1e-6, g: 0.001, kg: 1, t: 1000, oz: 0.028349523125, lb: 0.45359237,
     shi_liang: 0.05, shi_jin: 0.5, shi_dan: 50
   };
   var AREA = { m2: 1, km2: 1e6, cm2: 1e-4, ha: 1e4, acre: 4046.8564224, mu: 2000 / 3 };
@@ -434,10 +434,25 @@
     else if (from === 'f') k = (n - 32) * 5 / 9 + 273.15;
     else if (from === 'k') k = n;
     else return null;
+    /* 低于绝对零度不是可表示的温度，返回 null 交由调用方提示，不静默给出负开尔文 */
+    if (k < 0) return null;
     if (to === 'c') return k - 273.15;
     if (to === 'f') return (k - 273.15) * 9 / 5 + 32;
     if (to === 'k') return k;
     return null;
+  }
+
+  /* 与 tempConvert 分开：告诉调用方失败原因是「低于绝对零度」还是「单位非法」 */
+  function tempCheck(value, from) {
+    var n = Number(value);
+    if (!isFinite(n)) return { ok: false, reason: 'invalid-input' };
+    var k;
+    if (from === 'c') k = n + 273.15;
+    else if (from === 'f') k = (n - 32) * 5 / 9 + 273.15;
+    else if (from === 'k') k = n;
+    else return { ok: false, reason: 'bad-unit' };
+    if (k < 0) return { ok: false, reason: 'below-absolute-zero' };
+    return { ok: true, kelvin: k };
   }
 
   function baseConvert(input, fromBase, toBase) {
@@ -483,6 +498,7 @@
     dedupeLines: dedupeLines,
     convertUnit: convertUnit,
     tempConvert: tempConvert,
+    tempCheck: tempCheck,
     baseConvert: baseConvert,
     formatUnit: formatUnit,
     CASE_KINDS: Object.keys(CASE_MAP),

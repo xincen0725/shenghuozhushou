@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 
 /* 词表与内联种子必须先注入，模拟浏览器里 build.mjs 的加载顺序 */
 const SHT = globalThis.SHT = globalThis.SHT || {};
@@ -68,6 +69,18 @@ ok('v7 lexical monotonic', v7s.every((v, i) => i === 0 || v7s[i - 1] < v), '');
 ok('ulid len 26', I.ulid().length === 26, I.ulid());
 ok('nanoid default 21', I.nanoid().length === 21, I.nanoid());
 ok('objectId len 24', I.objectId().length === 24, I.objectId());
+
+/* ---------- 十一轮：uuid v1 按 RFC 9562 固定 clock_seq 与 node ---------- */
+{
+  const ids = Array.from({ length: 3000 }, () => I.v1());
+  const parsed = ids.map((u) => I.uuidParse(u));
+  ok('v1 3000 条合法且版本 1', parsed.every((p) => p.ok && p.version === 1), '');
+  ok('v1 3000 条互不重复', new Set(ids).size === 3000, 'uniq=' + new Set(ids).size);
+  ok('v1 进程内 node 段固定', new Set(parsed.map((p) => p.node)).size === 1, 'nodes=' + new Set(parsed.map((p) => p.node)).size);
+  ok('v1 进程内 clock_seq 固定（无时钟回拨时）', new Set(parsed.map((p) => p.clockSeq)).size === 1, 'seqs=' + new Set(parsed.map((p) => p.clockSeq)).size);
+  ok('v1 node 段多播位置 1（随机生成标识）', (parseInt(parsed[0].node.slice(0, 2), 16) & 1) === 1, parsed[0].node);
+  ok('v1 时间戳单调不减', parsed.every((p, i) => i === 0 || p.timestampMs >= parsed[i - 1].timestampMs), '');
+}
 
 /* ---------- crypt.js ---------- */
 const C = (await import('../src/core/crypt.js')).default;
@@ -372,6 +385,12 @@ ok('password 周期 4 重复检测', globalThis.SHT.password.strength('Aa1!Aa1!A
 ok('id nanoid 长度上限 64', globalThis.SHT.id.nanoid(999).length === 64, '');
 ok('conv 单位换算', Math.abs(CV.convertUnit(1, 'km', 'mi', CV.unitTables.length) - 0.621371192) < 1e-9, String(CV.convertUnit(1, 'km', 'mi', CV.unitTables.length)));
 ok('conv 温度换算', CV.tempConvert(100, 'c', 'f') === 212 && CV.tempConvert(32, 'f', 'c') === 0, '');
+/* 十一轮：绝对零度边界——恰好等于可换算，再低一位必须拒绝 */
+ok('conv 温度 -273.15 °C 可换算为 0 K', CV.tempConvert(-273.15, 'c', 'k') === 0 && CV.tempCheck(-273.15, 'c').ok, String(CV.tempConvert(-273.15, 'c', 'k')));
+ok('conv 温度 -273.16 °C 拒绝（低于绝对零度）', CV.tempConvert(-273.16, 'c', 'k') === null && CV.tempCheck(-273.16, 'c').reason === 'below-absolute-zero', String(CV.tempConvert(-273.16, 'c', 'k')));
+ok('conv 温度 -459.67 °F 可换算，-459.68 °F 拒绝', CV.tempCheck(-459.67, 'f').ok && CV.tempCheck(-459.68, 'f').reason === 'below-absolute-zero', '');
+ok('conv 温度 -0.01 K 拒绝', CV.tempCheck(-0.01, 'k').reason === 'below-absolute-zero', '');
+ok('conv tempCheck 非法单位返回 bad-unit', CV.tempCheck(1, 'x').reason === 'bad-unit', '');
 ok('conv 进制换算', CV.baseConvert('255', '10', '16') === 'FF' && CV.baseConvert('ff', '16', '2') === '11111111', '');
 
 /* ---------- magic 自动识别 ---------- */
@@ -391,6 +410,19 @@ const magicResPlain = MG('随便一段没有编码的文本');
 ok('magic 随机文本不给错标签', magicResPlain.ok && magicResPlain.candidates.length === 0, JSON.stringify(magicResPlain).slice(0, 120));
 const magicResHex = MG('48656c6c6f');
 ok('magic 识别 Hex', magicResHex.ok && magicResHex.candidates.some((c) => c.label === 'Hex' && c.decoded === 'Hello'), JSON.stringify(magicResHex).slice(0, 140));
+
+/* ---------- 十轮：magic 修复断言 ---------- */
+{
+  const b32 = MG('NBSWY3DP');
+  ok('magic 识别 Base32（无填充）', b32.ok && b32.candidates.some((c) => c.label === 'Base32' && c.decoded === 'hello'), JSON.stringify(b32).slice(0, 160));
+  const b32p = MG('MZXW6===');
+  ok('magic 识别 Base32（带填充，解出 foo）', b32p.ok && b32p.candidates.some((c) => c.label === 'Base32' && c.decoded === 'foo'), JSON.stringify(b32p).slice(0, 160));
+  const fpWords = ['test', 'data', 'node', 'html', 'json', 'code', 'name', 'user', 'true', 'null', 'main', 'text', 'form', 'home', 'info', 'http', '1234', 'hello', 'world', 'admin', 'guest', 'login', 'email', 'read', 'open', 'save', 'load', 'list', 'item', 'type', 'size', 'time', 'date', 'year', 'uuid', 'hash', 'salt'];
+  const fp = fpWords.filter((w) => MG(w).candidates.length > 0);
+  ok('magic 普通英文单词不再误报为 Base64（38 词）', fp.length === 0, fp.join(','));
+  const deadbeef = MG('deadbeef');
+  ok('magic 不把 deadbeef 当 Hex 吐出替换字符乱码', deadbeef.ok && !deadbeef.candidates.some((c) => c.label === 'Hex'), JSON.stringify(deadbeef.candidates.map((c) => c.label)));
+}
 
 /* ---------- 二维码矩阵结构（不回环解码，仅校验规范几何） ---------- */
 /* qr.js 依赖 document.createElementNS，这里给一个只记账的假节点把矩阵取出来。
@@ -466,6 +498,123 @@ function qrGrid(el, size) {
   ok('qr 格式信息两副本一致', f1 === f2, '0x' + f1.toString(16) + ' vs 0x' + f2.toString(16));
   ok('qr 格式信息 BCH 正确', bchRem(rev15(f1)) === 0, 'remainder=' + bchRem(rev15(f1)));
 })();
+
+/* ---------- 十轮：货币科学计数法补零 / 车牌 / 公司名 / 盎司系数 ---------- */
+{
+  const CU = (await import('../src/core/currency.js')).default;
+  /* 1e983 ETH = 10^(983+18) Wei，十进制共 1002 位；修复前被截成 1001 位 */
+  const eth = CU.toBase('1e983', 'ETH');
+  const digits = eth.ok ? eth.text.replace(/,/g, '').split(' ')[0] : '';
+  ok('currency 1e983 ETH 位数正确（1002 位）', eth.ok && digits.length === 1002 && digits === '1' + '0'.repeat(1001), 'len=' + digits.length);
+  const btc = CU.toBase('1e993', 'BTC');
+  const btcDigits = btc.ok ? btc.text.replace(/,/g, '').split(' ')[0] : '';
+  ok('currency 1e993 BTC 位数正确（1002 位）', btc.ok && btcDigits.length === 1002, 'len=' + btcDigits.length);
+  const eth982 = CU.toBase('1e982', 'ETH');
+  const d982 = eth982.ok ? eth982.text.replace(/,/g, '').split(' ')[0] : '';
+  ok('currency 1e982 ETH 等值点仍为 1001 位', eth982.ok && d982.length === 1001, 'len=' + d982.length);
+  const eth308 = CU.toBase('1e308', 'ETH');
+  ok('currency 1e308 ETH 仍可换算且为 327 位', eth308.ok && eth308.text.replace(/,/g, '').split(' ')[0].length === 327, 'len=' + (eth308.ok ? eth308.text.replace(/,/g, '').split(' ')[0].length : 0));
+  const tooSmall = CU.toBase('1e-9', 'BTC');
+  ok('currency 1e-9 BTC 仍被拒绝（超最小单位精度）', tooSmall.ok === false && tooSmall.reason === 'bad-amount', JSON.stringify(tooSmall));
+  const small = CU.toBase('1e-8', 'BTC');
+  ok('currency 1e-8 BTC 仍为 1 聪', small.ok && small.value === 1, JSON.stringify(small).slice(0, 120));
+
+  const LK = (await import('../src/core/lookup-data.js')).default;
+  ok('车牌 黑L=哈尔滨（原松花江）', /哈尔滨/.test(LK.plate['黑']['L']), LK.plate['黑']['L']);
+  ok('车牌 黑M=绥化 黑N=黑河 黑P=大兴安岭 黑R=农垦', /绥化/.test(LK.plate['黑']['M']) && /黑河/.test(LK.plate['黑']['N']) && /大兴安岭/.test(LK.plate['黑']['P']) && /农垦/.test(LK.plate['黑']['R']), '');
+  ok('车牌 赣D=吉安 赣F=抚州', /吉安/.test(LK.plate['赣']['D']) && /抚州/.test(LK.plate['赣']['F']), '');
+  ok('车牌 鄂D=荆州 鄂M=仙桃 鄂Q=恩施 鄂S=随州', /荆州/.test(LK.plate['鄂']['D']) && /仙桃/.test(LK.plate['鄂']['M']) && /恩施/.test(LK.plate['鄂']['Q']) && /随州/.test(LK.plate['鄂']['S']), '');
+  ok('车牌 吉H=延边 吉J=松原 吉K=长白山', /延边/.test(LK.plate['吉']['H']) && /松原/.test(LK.plate['吉']['J']) && /长白山/.test(LK.plate['吉']['K']), '');
+  ok('车牌 藏H=驻四川天全 藏J=驻青海格尔木', /天全/.test(LK.plate['藏']['H']) && /格尔木/.test(LK.plate['藏']['J']), '');
+  ok('车牌 川G=成都（增补）', /成都/.test(LK.plate['川']['G']), LK.plate['川']['G']);
+  ok('车牌 苏U=苏州（增补）', /苏州/.test(LK.plate['苏']['U']), LK.plate['苏']['U']);
+  ok('车牌 晋H=忻州 晋J=吕梁 晋K=晋中', /忻州/.test(LK.plate['晋']['H']) && /吕梁/.test(LK.plate['晋']['J']) && /晋中/.test(LK.plate['晋']['K']), '');
+  ok('车牌 桂F=崇左 桂R=贵港 桂P=防城港', /崇左/.test(LK.plate['桂']['F']) && /贵港/.test(LK.plate['桂']['R']) && /防城港/.test(LK.plate['桂']['P']), '');
+  ok('车牌 蒙E=呼伦贝尔 蒙G=通辽 蒙K=鄂尔多斯 蒙M=阿拉善', /呼伦贝尔/.test(LK.plate['蒙']['E']) && /通辽/.test(LK.plate['蒙']['G']) && /鄂尔多斯/.test(LK.plate['蒙']['K']) && /阿拉善/.test(LK.plate['蒙']['M']), '');
+  ok('车牌 甘F=酒泉 甘J=定西 甘M=庆阳', /酒泉/.test(LK.plate['甘']['F']) && /定西/.test(LK.plate['甘']['J']) && /庆阳/.test(LK.plate['甘']['M']), '');
+  ok('车牌 湘G=张家界 湘J=常德 湘N=怀化', /张家界/.test(LK.plate['湘']['G']) && /常德/.test(LK.plate['湘']['J']) && /怀化/.test(LK.plate['湘']['N']), '');
+  ok('车牌 皖Q=巢湖 皖R=池州 皖S=亳州', /巢湖/.test(LK.plate['皖']['Q']) && /池州/.test(LK.plate['皖']['R']) && /亳州/.test(LK.plate['皖']['S']), '');
+  ok('车牌 冀X=雄安新区', /雄安/.test(LK.plate['冀']['X']), LK.plate['冀']['X']);
+  ok('车牌 新S=昆玉市', /昆玉/.test(LK.plate['新']['S']), LK.plate['新']['S']);
+  ok('车牌 鲁U=青岛 鲁V=潍坊 鲁Y=烟台', /青岛/.test(LK.plate['鲁']['U']) && /潍坊/.test(LK.plate['鲁']['V']) && /烟台/.test(LK.plate['鲁']['Y']), '');
+  ok('车牌 豫V=郑州（增补）', /郑州/.test(LK.plate['豫']['V']), LK.plate['豫']['V']);
+  ok('车牌 陕U=西安（增补）', /西安/.test(LK.plate['陕']['U']), LK.plate['陕']['U']);
+  ok('车牌 辽V=省直机关', /省直/.test(LK.plate['辽']['V']), LK.plate['辽']['V']);
+
+  const RD = (await import('../src/core/random.js')).default;
+  let coBad = 0, coLtd = 0;
+  for (let i = 0; i < 600; i += 1) {
+    const v = RD.companyEn({ seed: i + 1 }).value;
+    if (/Co\.,\s*$/.test(v)) coBad += 1;
+    if (/Co\., Ltd\.$/.test(v)) coLtd += 1;
+  }
+  ok('random companyEn 不再产生截断的 "Co.," 结尾（600 样本）', coBad === 0, 'bad=' + coBad);
+  ok('random companyEn 仍能生成完整的 "Co., Ltd."（600 样本）', coLtd > 30, 'ltd=' + coLtd);
+
+  ok('conv 盎司系数与 currency 一致（28.349523125 g）', CV.unitTables.weight.oz === 0.028349523125 && CU.weightUnits().find((u) => u.id === 'oz').grams === 28.349523125, 'conv=' + CV.unitTables.weight.oz);
+  ok('currency toPurity("1000") 返回 1（千分制满值）', CU.toPurity('1000') === 1 && CU.toPurity('999') === 0.999 && CU.toPurity('1001') === null, String(CU.toPurity('1000')));
+  ok('conv 1 oz = 28.349523125 g', Math.abs(CV.convertUnit(1, 'oz', 'g', CV.unitTables.weight) - 28.349523125) < 1e-12, String(CV.convertUnit(1, 'oz', 'g', CV.unitTables.weight)));
+
+  /* 十一轮：算术溢出给出明确理由，不用 Infinity 冒充结果 */
+  const ovConvert = CU.convert('1e308', 'USD', 'CNY', '1e10');
+  ok('currency convert 溢出返回 overflow', ovConvert.ok === false && ovConvert.reason === 'overflow', JSON.stringify(ovConvert));
+  const ovMetal = CU.metalValue(1e308, 1e308, '999');
+  ok('currency metalValue 溢出返回 overflow', ovMetal.ok === false && ovMetal.reason === 'overflow', JSON.stringify(ovMetal));
+  const ovWeight = CU.weightConvert(1e308, 't', 'mg');
+  ok('currency weightConvert 溢出返回 overflow', ovWeight.ok === false && ovWeight.reason === 'overflow', JSON.stringify(ovWeight));
+  ok('currency 正常换算不受溢出检查影响', CU.convert('100', 'USD', 'CNY', '7.2').value === 720 && CU.metalValue(31.1034768, 2000, '999').value === 1998 && CU.weightConvert(1, 'kg', 'g').value === 1000, '');
+
+  const AD = (await import('../src/core/addr.js')).default;
+  /* Node 环境没有内联邮编库：无库时返回 db-missing 是正确的。
+     首次调用会把「已尝试」标记置位，所以先注入最小内联库，再验证有库分支。 */
+  ok('addr 邮编库未加载时返回 db-missing', AD.lookupPostcode('GR', '104 32').reason === 'db-missing', JSON.stringify(AD.lookupPostcode('GR', '104 32')));
+  delete globalThis.SHT.pack;
+  {
+    /* addr.js 是 CJS，query 不生效；用子进程在干净模块状态下注入最小内联库验证有库分支 */
+    const { spawnSync } = await import('node:child_process');
+    const script = [
+      "require('./src/core/inflate.js');",
+      "globalThis.SHT.inlinePacked={postcodes:'FAKE'};",
+      "globalThis.SHT.pack={unpack:()=>JSON.stringify({meta:{source:'test',updatedAt:'2026-01-01',count:1,countries:['US'],cnCount:0},blocks:{US:'10001\\tNew York\\tNew York'},cn:''})};",
+      "const A=require('./src/core/addr.js');",
+      "const gr=A.lookupPostcode('GR','104 32');",
+      "const us=A.lookupPostcode('US','10001');",
+      "console.log(JSON.stringify({gr:gr.reason,usOk:us.ok,usRows:us.rows&&us.rows.length}));"
+    ].join('');
+    const out = spawnSync(process.execPath, ['-e', script], { cwd: process.cwd(), encoding: 'utf8' });
+    let parsed = null;
+    try { parsed = JSON.parse((out.stdout || '').trim().split('\n').pop()); } catch (e) { parsed = null; }
+    ok('addr 有库但该国无末级块返回 no-postcode-data', parsed && parsed.gr === 'no-postcode-data', out.stdout + out.stderr);
+    ok('addr 有末级块的国家仍能命中', parsed && parsed.usOk === true && parsed.usRows === 1, out.stdout + out.stderr);
+  }
+}
+
+/* ---------- 十一轮：inflate 与 zlib 判定一致 ---------- */
+{
+  const P = (await import('../src/core/inflate.js')).default;
+  const plain = Buffer.from('the quick brown fox jumps over the lazy dog '.repeat(50));
+  const good = zlib.deflateRawSync(plain);
+  /* 正常解压必须逐字节一致 */
+  ok('inflate 正常流与 zlib 一致', Buffer.from(P.inflateRaw(new Uint8Array(good))).equals(plain), '');
+  /* 损坏流：与 zlib 同接受同拒绝、接受时内容一致（raw deflate 无校验和，判定以 zlib 为准） */
+  let mismatch = 0, firstBad = null;
+  for (let i = 0; i < good.length; i += 1) {
+    const c = Buffer.from(good); c[i] ^= 0xff;
+    let pOk = true, pOut = null;
+    try { pOut = Buffer.from(P.inflateRaw(new Uint8Array(c))); } catch (e) { pOk = false; }
+    let zOk = true, zOut = null;
+    try { zOut = zlib.inflateRawSync(c); } catch (e) { zOk = false; }
+    if (pOk !== zOk || (pOk && !pOut.equals(zOut))) {
+      mismatch += 1;
+      if (!firstBad) firstBad = { i, pOk, zOk, pLen: pOut && pOut.length, zLen: zOut && zOut.length };
+    }
+  }
+  ok('inflate 单字节翻转流判定与 zlib 全一致（' + good.length + ' 组）', mismatch === 0, JSON.stringify(firstBad));
+  /* 动态码表码长重复写越界必须抛错，不能静默截断后吐出看似合法的输出 */
+  let overflowRejected = false;
+  try { P.inflateRaw(new Uint8Array([0x05, 0x00, 0x00, 0x00, 0x00])); } catch (e) { overflowRejected = true; }
+  ok('inflate 对损坏流抛错而非吐垃圾', overflowRejected, '');
+}
 
 /* ---------- summary ---------- */
 const pass = results.filter((r) => r.pass).length;

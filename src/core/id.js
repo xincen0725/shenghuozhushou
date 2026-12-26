@@ -19,6 +19,22 @@
   var oidCounter = -1;
   var oidRandom = null;
 
+  /* RFC 9562 §6.10：v1 的 clock_seq 与 node 在同一节点/进程生命周期内应保持不变，
+     只在检测到时钟回拨时改 clock_seq。旧实现每次调用都递增 seq 并重新随机 node，
+     同一毫秒内生成的 UUID 在 node 段上互不一致，也失去了 v1 的可追溯性。 */
+  var v1Node = null;
+  var v1LastUsedMs = 0;
+  var v1Sub = 0;
+
+  function v1NodeId() {
+    if (v1Node) return v1Node;
+    var n = randomBytes(6);
+    /* 多播位置 1 表示 node 来自随机生成而非 IEEE 802 地址 */
+    n[0] = (n[0] & 0xfe) | 0x01;
+    v1Node = n;
+    return v1Node;
+  }
+
   function nodeCrypto() {
     if (typeof require !== 'function') return null;
     try { return require('node:crypto'); } catch (e) { return null; }
@@ -103,8 +119,15 @@
 
   function v1() {
     var b = new Uint8Array(16);
-    var c = seqTick(Date.now());
-    var ticks = BigInt(c.ms) * 10000n + GREG_OFFSET;
+    var now = Date.now();
+    /* clock_seq 只在时钟回拨或首次调用时改变（RFC 9562 §6.10），
+       并保持 node 段在进程生命周期内固定，便于从 UUID 追溯同一节点 */
+    if (v1LastUsedMs === 0 || now < v1LastUsedMs) lastSeq = (lastSeq + 1) & 0x3fff;
+    if (now === v1LastUsedMs) v1Sub += 1;
+    else v1Sub = 0;
+    v1LastUsedMs = now;
+    /* 100ns 精度的时间戳低位用子毫秒计数填充，保证同一毫秒多次调用仍唯一 */
+    var ticks = BigInt(now) * 10000n + GREG_OFFSET + BigInt(v1Sub % 10000);
     var lo = Number(ticks & 0xffffffffn);
     var mid = Number((ticks >> 32n) & 0xffffn);
     var hi = Number((ticks >> 48n) & 0x0fffn);
@@ -113,10 +136,9 @@
     b[4] = (mid >>> 8) & 0xff; b[5] = mid & 0xff;
     b[6] = ((hi >>> 8) & 0x0f) | 0x10;
     b[7] = hi & 0xff;
-    b[8] = 0x80 | ((c.seq >>> 8) & 0x3f);
-    b[9] = c.seq & 0xff;
-    var node = randomBytes(6);
-    node[0] = node[0] | 0x01;
+    b[8] = 0x80 | ((lastSeq >>> 8) & 0x3f);
+    b[9] = lastSeq & 0xff;
+    var node = v1NodeId();
     for (var i = 0; i < 6; i++) b[10 + i] = node[i];
     return bytesToUuid(b);
   }

@@ -118,6 +118,9 @@
       } else {
         repeat = 11 + reader.bits(7);
       }
+      /* 码长重复写不得越过码表总长；zlib 对此报 invalid bit length repeat，
+         旧实现静默越界后由 slice 截断，会把损坏流解成另一种「看似合法」的输出 */
+      if (lengths.length + repeat > total) throw new Error('bad-repeat-overflow');
       for (i = 0; i < repeat; i += 1) lengths.push(value);
     }
     var ll = lengths.slice(0, hlit);

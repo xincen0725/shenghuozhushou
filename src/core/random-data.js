@@ -174,7 +174,8 @@
 
   var COMPANY_B = 'Technology Systems Solutions Industries Trading Logistics Consulting Manufacturing Services Holdings Digital Networks Analytics Engineering Ventures Partners Labs Works Group';
 
-  var COMPANY_C = 'Inc. LLC Ltd. Corp. Co. Group Co., Ltd.';
+  /* 后缀含空格（Co., Ltd.），用 | 分隔，不能按空格切 */
+  var COMPANY_C = 'Inc.|LLC|Ltd.|Corp.|Co.|Group|Co., Ltd.';
 
   var CARD_BRANDS = {
     visa: { name: 'Visa', bins: ['4'], lengths: [16, 13, 19], defaultLength: 16 },

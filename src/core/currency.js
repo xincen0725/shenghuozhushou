@@ -190,6 +190,8 @@
     var r = toNumber(rate);
     if (r === null || r <= 0) return { ok: false, reason: 'bad-rate' };
     var value = n * r;
+    /* 乘积溢出双精度时给出明确理由，不用 Infinity 冒充结果 */
+    if (!isFinite(value)) return { ok: false, reason: 'overflow' };
     return {
       ok: true,
       amount: n, from: from.code, to: to.code, rate: r, value: value,
@@ -218,12 +220,14 @@
     var v = toNumber(value);
     if (v === null || v < 0) return { ok: false, reason: 'bad-weight' };
     var grams = v * from.grams;
+    var out = grams / to.grams;
+    if (!isFinite(out) || !isFinite(grams)) return { ok: false, reason: 'overflow' };
     return {
       ok: true,
-      value: grams / to.grams,
+      value: out,
       grams: grams,
       from: from.id, to: to.id,
-      text: v + ' ' + from.zh + ' = ' + formatNumber(grams / to.grams, 6) + ' ' + to.zh
+      text: v + ' ' + from.zh + ' = ' + formatNumber(out, 6) + ' ' + to.zh
     };
   }
 
@@ -247,7 +251,7 @@
       var k = Number(m[1]);
       return k > 0 && k <= 24 ? k / 24 : null;
     }
-    if (/^\d{3}$/.test(s)) {
+    if (/^\d{3,4}$/.test(s)) {
       var milli = Number(s);
       return milli > 0 && milli <= 1000 ? milli / 1000 : null;
     }
@@ -266,11 +270,13 @@
     if (p === null) return { ok: false, reason: 'bad-amount' };
     var pureGrams = g * p;
     var ounces = pureGrams / 31.1034768;
+    var value = ounces * price;
+    if (!isFinite(value)) return { ok: false, reason: 'overflow' };
     return {
       ok: true,
       grams: g, purity: p, pureGrams: pureGrams, ounces: ounces,
-      pricePerOunce: price, value: ounces * price,
-      text: formatNumber(ounces, 6) + ' ozt × ' + formatNumber(price, 4) + ' = ' + formatNumber(ounces * price, 2)
+      pricePerOunce: price, value: value,
+      text: formatNumber(ounces, 6) + ' ozt × ' + formatNumber(price, 4) + ' = ' + formatNumber(value, 2)
     };
   }
 
@@ -356,7 +362,7 @@
       if (digits.slice(-cut).replace(/0/g, '')) return null;
       digits = digits.slice(0, -cut);
     } else if (pointExp > 0) {
-      digits += '0'.repeat(Math.min(pointExp, 1000));
+      digits += '0'.repeat(pointExp);
     }
     return BigInt(digits || '0');
   }

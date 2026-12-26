@@ -454,7 +454,7 @@
       };
     }
     var rows = countryRows(key);
-    if (!rows) return { ok: false, reason: 'no-source' };
+    if (!rows) return { ok: false, reason: 'no-postcode-data' };
     var blk = pcBlocks[key];
     var idx = bsearch(blk.pcs, raw);
     if (idx < 0) {
@@ -495,7 +495,7 @@
         rows: hit.slice(0, 100).map(function (r) { return { postcode: r.zip, place: r.district, city: r.city, province: r.province }; }) };
     }
     var rows = countryRows(key);
-    if (!rows) return { ok: false, reason: 'no-source' };
+    if (!rows) return { ok: false, reason: 'no-postcode-data' };
     var hits = [];
     var total = 0;
     for (var i = 0; i < rows.length; i += 1) {

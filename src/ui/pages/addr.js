@@ -13,6 +13,17 @@
     });
   }
 
+  /* 末级邮编库覆盖 40 国（含中国区县），其余国家只做格式校验。
+     标注在首次查询解压邮编库后才准确，故初始只列国家，showMeta 时再刷新标签 */
+  function postcodeDbOptions(withCoverage) {
+    return (SHT.addr ? SHT.addr.list() : []).map(function (c) {
+      var tail = '';
+      if (!c.hasPostcode) tail = '（无邮编）';
+      else if (withCoverage) tail = c.code === 'CN' ? ' · 末级：区县' : (SHT.addr.hasPostcodeData(c.code) ? '' : '（无末级库）');
+      return { value: c.code, label: c.code + ' · ' + c.zh + tail };
+    });
+  }
+
   /* ---------- 邮编校验与识别 ---------- */
   function postcodeTab() {
     var wrap = el('div');
@@ -181,18 +192,28 @@
     var out = el('div');
     var searchOut = el('div');
     var metaOut = el('div');
-    var countryOpts = countryOptions();
+    var countryOpts = postcodeDbOptions(false);
 
     var ccIn = ui.comp.field.select({ label: '国家或地区', value: 'CN', options: countryOpts });
     var pcIn = ui.comp.field.text({ label: '邮编', mono: true, value: '100010', placeholder: '输入末级邮编，例如 100010、SW1A 1AA、100-0001' });
 
     var qIn = ui.comp.field.text({ label: '按地名查邮编', value: '', placeholder: '省 / 市 / 区县 / 街道，例如 朝阳、London' });
 
+    function refreshCoverage() {
+      var cur = ccIn.get();
+      while (ccIn.input.firstChild) ccIn.input.removeChild(ccIn.input.firstChild);
+      postcodeDbOptions(true).forEach(function (o) {
+        ccIn.input.appendChild(el('option', { value: o.value, text: o.label, selected: o.value === cur }));
+      });
+      ccIn.input.value = cur;
+    }
+
     function showMeta() {
       ui.h.clear(metaOut);
       if (!ui.h.callable('addr.postcodeMeta')) return;
       var m = SHT.addr.postcodeMeta();
       if (!m || m.ok === false) { metaOut.appendChild(ui.h.note(ui.reason(m && m.reason || 'db-missing'), 'warn')); return; }
+      refreshCoverage();
       metaOut.appendChild(el('p', { class: 'field-hint', text: '邮编库：' + m.count + ' 条 · ' + m.countries.length + ' 个国家/地区（另有中国区县级 ' + m.cnCount + ' 条）· 来源：' + m.source + ' · 更新：' + m.updatedAt }));
     }
 
@@ -229,7 +250,7 @@
 
     wrap.appendChild(ui.h.section({
       title: '末级邮编查询',
-      desc: '中国到区县级，英国/加拿大/荷兰到完整末级邮编，其余到城市或末级邮编。数据来源与日期由本地数据文件提供。',
+      desc: '中国到区县级，英国/加拿大/荷兰到完整末级邮编，其余到城市或末级邮编。内置库覆盖 40 国（另有中国区县 2878 条），未收录的国家在下拉中标注「无末级库」，仅做格式校验。数据来源与日期由本地数据文件提供。',
       actions: [ui.h.button('查地名', runLookup, 'primary')],
       body: [ui.h.grid([ccIn.el, pcIn.el]), el('div', { class: 'mt12' }, out), el('div', { class: 'mt12' }, metaOut)]
     }));
