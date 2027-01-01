@@ -58,18 +58,21 @@
     if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) {
       return { ok: false, reason: 'bad-input' };
     }
-    /* Date 构造器与 Date.UTC 对 0–99 年都有 +1900 特例（0001-01-01 会变成 1901）。
-       四位年份是显式输入，不应用该特例：0–99 年先造 2000 基准再用
-       setUTCFullYear 定年（规范语义，无特例），再折回本地时区。
-       0000 年拒绝（公历无 0 年）。 */
     if (year < 1) return { ok: false, reason: 'bad-input' };
-    var daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    /* 月长自己算：new Date(Date.UTC(year, …)) 对 0–99 年同样有 +1900 特例，
+       拿它取月末日等于借 1996 年的月历（1–99 年闰年判定恰好同余，但别依赖这个巧合）。 */
+    var MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    var daysInMonth = MONTH_DAYS[month - 1];
+    if (month === 2 && ((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) daysInMonth = 29;
     if (day > daysInMonth) return { ok: false, reason: 'bad-input' };
     var d;
     if (year < 100) {
-      d = new Date(0);
-      d.setUTCFullYear(year, month - 1, day);
-      d.setUTCHours(hour, minute, second, 0);
+      /* 0–99 年 new Date(year, …) 与 setUTCFullYear 都会跨语义：前者 +1900，
+         后者按 UTC 定年。这里要的是「本地民用时间 12:00 就是 12:00」，
+         所以先造同月日的 2000 年本地时间，再用 setFullYear 落到真年份
+         （setFullYear 无 0–99 特例，且保持本地时区字段不变）。 */
+      d = new Date(2000, month - 1, day, hour, minute, second);
+      d.setFullYear(year);
     } else {
       d = new Date(year, month - 1, day, hour, minute, second);
     }

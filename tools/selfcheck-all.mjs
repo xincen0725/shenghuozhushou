@@ -375,6 +375,9 @@ ok('conv 年份四位补零', (function () { const r = CV.tsFromDate('0001-02-28
 ok('conv 年份 0-99 无 +1900 特例', (function () { const r = CV.tsFromDate('0027-06-15', '12:00'); return r.ok && r.date === '0027-06-15'; })(), (CV.tsFromDate('0027-06-15', '12:00').date || CV.tsFromDate('0027-06-15', '12:00').reason));
 ok('conv 年份 0000 拒绝', CV.tsFromDate('0000-01-01', '00:00').ok === false, '');
 ok('conv 年份 96 闰年 2/29', (function () { const r = CV.tsFromDate('0096-02-29', '12:00'); return r.ok && r.date === '0096-02-29'; })(), (CV.tsFromDate('0096-02-29', '12:00').date || CV.tsFromDate('0096-02-29', '12:00').reason));
+/* 只查 date 会漏掉按 UTC 定年带来的整段时刻偏移（0096-02-28 12:00 曾回显 20:05:43） */
+ok('conv 年份 0-99 本地时刻不偏移', ['0001', '0027', '0096', '0099'].every(function (y) { const r = CV.tsFromDate(y + '-02-28', '12:00'); return r.ok && r.date === y + '-02-28' && r.time === '12:00:00'; }), (CV.tsFromDate('0096-02-28', '12:00').local || ''));
+ok('conv 年份 闰日与跨 99/100 间隔', (function () { const a = CV.tsFromDate('0096-02-28', '12:00'); const b = CV.tsFromDate('0096-02-29', '12:00'); const c = CV.tsFromDate('0099-12-31', '12:00'); const d = CV.tsFromDate('0100-01-01', '12:00'); return a.ok && b.ok && c.ok && d.ok && b.unixS - a.unixS === 86400 && d.unixS - c.unixS === 86400; })(), '');
 ok('conv 颜色 hex 转 rgb/hsl', (function () { const r = CV.colorParse('#ff7f50'); return r.ok && r.rgb === 'rgb(255, 127, 80)' && r.hsl === 'hsl(16, 100%, 66%)' && r.ramp.length === 11; })(), JSON.stringify(CV.colorParse('#ff7f50')).slice(0, 120));
 ok('conv 颜色非法输入报错', CV.colorParse('/efgxyz').ok === false, '');
 ok('conv 大小写转换', CV.caseConvert('hello world foo bar', 'camel') === 'helloWorldFooBar'
