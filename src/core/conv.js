@@ -30,7 +30,7 @@
     var p = function (n, w) { n = String(n); while (n.length < (w || 2)) n = '0' + n; return n; };
     var off = -d.getTimezoneOffset();
     var offSign = off >= 0 ? '+' : '-';
-    var iso = d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + offSign + p(Math.floor(Math.abs(off) / 60)) + ':' + p(Math.abs(off) % 60);
+    var iso = p(d.getFullYear(), 4) + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + offSign + p(Math.floor(Math.abs(off) / 60)) + ':' + p(Math.abs(off) % 60);
     var unix = Math.floor(d.getTime() / 1000);
     return {
       ok: true,
@@ -40,7 +40,7 @@
       local: iso,
       utc: d.toUTCString(),
       weekday: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()],
-      date: d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()),
+      date: p(d.getFullYear(), 4) + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()),
       time: p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds())
     };
   }
@@ -58,9 +58,21 @@
     if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) {
       return { ok: false, reason: 'bad-input' };
     }
-    var daysInMonth = new Date(year, month, 0).getDate();
+    /* Date 构造器与 Date.UTC 对 0–99 年都有 +1900 特例（0001-01-01 会变成 1901）。
+       四位年份是显式输入，不应用该特例：0–99 年先造 2000 基准再用
+       setUTCFullYear 定年（规范语义，无特例），再折回本地时区。
+       0000 年拒绝（公历无 0 年）。 */
+    if (year < 1) return { ok: false, reason: 'bad-input' };
+    var daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
     if (day > daysInMonth) return { ok: false, reason: 'bad-input' };
-    var d = new Date(year, month - 1, day, hour, minute, second);
+    var d;
+    if (year < 100) {
+      d = new Date(0);
+      d.setUTCFullYear(year, month - 1, day);
+      d.setUTCHours(hour, minute, second, 0);
+    } else {
+      d = new Date(year, month - 1, day, hour, minute, second);
+    }
     return tsFrom(d.getTime(), 'ms');
   }
 
@@ -110,7 +122,16 @@
         if (dash >= 0) {
           var a = parseAtom(base.slice(0, dash), spec);
           var b = parseAtom(base.slice(dash + 1), spec);
-          if (a === null || b === null || a > b) return { values: [], ok: false };
+          if (a === null || b === null) return { values: [], ok: false };
+          /* cron 惯例：星期域 7 即周日（parseAtom 已把它归一为 0）。区间 5-7
+             在归一后变成 5-0，vixie cron 语义是周五、周六、周日（= 5-6 + 0）。
+             识别「a>0 且 b===0 且右端原文是 7」并拆为两段。7-7/0-7 已各自成 0。 */
+          if (spec.name === '星期' && a > 0 && b === 0 && /^7$/.test(base.slice(dash + 1).trim())) {
+            for (var w = a; w <= 6; w += step) out.push(w);
+            out.push(0);
+            continue;
+          }
+          if (a > b) return { values: [], ok: false };
           range = [a, b];
         } else {
           var single = parseAtom(base, spec);

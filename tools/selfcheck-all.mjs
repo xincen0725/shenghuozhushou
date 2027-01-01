@@ -158,6 +158,9 @@ const rx = K.regexTest('(\\d+)', 'g', 'a1b22c333');
 ok('codec regexTest match', rx.ok && rx.matches.length === 3, rx.ok ? rx.matches.length : rx.reason);
 ok('codec regexTest invalid pattern', K.regexTest('([', 'g', 'x').ok === false, K.regexTest('([', 'g', 'x').reason);
 ok('codec regexTest risky guarded', K.regexTest('(a+)+$', 'g', 'aaaa').ok === false, K.regexTest('(a+)+$', 'g', 'aaaa').reason);
+ok('codec regexTest 双层嵌套拦截', ['((a|b)+)+$', '((?:x|y){2})+', '((a*)*)*b'].every((p) => K.regexTest(p, '', 'a'.repeat(35)).ok === false), K.regexTest('((a|b)+)+$', '', 'a'.repeat(35)).reason);
+ok('codec regexTest 炸弹形态秒拒', (function () { const t0 = Date.now(); const r = K.regexTest('((a|b)+)+c', '', 'a'.repeat(28)); return r.ok === false && Date.now() - t0 < 500; })(), '');
+ok('codec regexTest 嵌套不误伤', K.regexTest('((2019|2020))-', '', '2019-').ok === true, K.regexTest('((2019|2020))-', '', '2019-').reason);
 
 const df = K.textDiff('a\nb\nc', 'a\nx\nc');
 ok('codec textDiff types', df.ok && df.lines.some((l) => l.type === 'del') && df.lines.some((l) => l.type === 'add'), df.ok ? df.lines.length + ' lines' : df.reason);
@@ -365,6 +368,13 @@ ok('conv 闰日合法', CV.tsFromDate('2024-02-29', '12:00').ok === true, '');
 ok('conv cron 五字段解析', (function () { const r = CV.cronParse('*/15 9-17 * * 1-5'); return r.ok && r.fields[0].length === 4 && r.next.length === 5; })(), '');
 ok('conv cron 非法表达式报错', CV.cronParse('abc').ok === false && CV.cronParse('1 2 3').ok === false, '');
 ok('conv cron 星期 7=周日', (function () { const r = CV.cronParse('0 0 * * 7'); return r.ok && r.fields[4].indexOf(0) >= 0; })(), '');
+ok('conv cron 星期区间 5-7', (function () { const r = CV.cronParse('0 0 * * 5-7'); return r.ok && JSON.stringify(r.fields[4]) === JSON.stringify([0, 5, 6]); })(), JSON.stringify((CV.cronParse('0 0 * * 5-7').fields || [])[4]));
+ok('conv cron 星期区间不误伤', CV.cronParse('0 0 * * 1-5').ok === true && CV.cronParse('0 0 * * 5-6').fields[4].length === 2 && CV.cronParse('0 0 * * 0-6').fields[4].length === 7, '');
+ok('conv cron 星期越界仍拒', CV.cronParse('0 0 * * 5-8').ok === false && CV.cronParse('0 0 * * 6-0').ok === false, '');
+ok('conv 年份四位补零', (function () { const r = CV.tsFromDate('0001-02-28', '00:00'); return r.ok && r.date === '0001-02-28'; })(), (CV.tsFromDate('0001-02-28', '00:00').date || CV.tsFromDate('0001-02-28', '00:00').reason));
+ok('conv 年份 0-99 无 +1900 特例', (function () { const r = CV.tsFromDate('0027-06-15', '12:00'); return r.ok && r.date === '0027-06-15'; })(), (CV.tsFromDate('0027-06-15', '12:00').date || CV.tsFromDate('0027-06-15', '12:00').reason));
+ok('conv 年份 0000 拒绝', CV.tsFromDate('0000-01-01', '00:00').ok === false, '');
+ok('conv 年份 96 闰年 2/29', (function () { const r = CV.tsFromDate('0096-02-29', '12:00'); return r.ok && r.date === '0096-02-29'; })(), (CV.tsFromDate('0096-02-29', '12:00').date || CV.tsFromDate('0096-02-29', '12:00').reason));
 ok('conv 颜色 hex 转 rgb/hsl', (function () { const r = CV.colorParse('#ff7f50'); return r.ok && r.rgb === 'rgb(255, 127, 80)' && r.hsl === 'hsl(16, 100%, 66%)' && r.ramp.length === 11; })(), JSON.stringify(CV.colorParse('#ff7f50')).slice(0, 120));
 ok('conv 颜色非法输入报错', CV.colorParse('/efgxyz').ok === false, '');
 ok('conv 大小写转换', CV.caseConvert('hello world foo bar', 'camel') === 'helloWorldFooBar'

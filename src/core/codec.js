@@ -664,6 +664,30 @@
       if (after !== '*' && after !== '+' && after !== '{') continue;
       if (riskyBody(m[1] || '')) return true;
     }
+    /* 双层嵌套：((a|b)+)+ 的量词挂在外层组后面，flat 扫描只看到内层组 a|b，
+       看不到「组体里还有组」这个结构。括号深度配对取顶层组体，
+       组体含嵌套组且外层接量词 → 直接拒（覆盖 ((a|b)+)+、((?:x|y){2})+ 整个嵌套类）。 */
+    var i = 0;
+    while (i < pattern.length) {
+      if (pattern.charAt(i) !== '(') { i += 1; continue; }
+      var depth = 0;
+      var j = i;
+      while (j < pattern.length) {
+        var cj = pattern.charAt(j);
+        if (cj === '\\') { j += 2; continue; }
+        if (cj === '[') { var close = pattern.indexOf(']', j + 1); j = close > 0 ? close + 1 : pattern.length; continue; }
+        if (cj === '(') depth += 1;
+        else if (cj === ')') { depth -= 1; if (!depth) { j += 1; break; } }
+        j += 1;
+      }
+      var topBody = pattern.slice(i + 1, j - 1);
+      var q = pattern.charAt(j);
+      if ((q === '*' || q === '+' || q === '{') && /\(/.test(topBody.replace(/\[(?:[^\]\\\n]|\\.)*\]/g, ''))) {
+        return true;
+      }
+      i = j < pattern.length ? j : i + 1;
+      if (j >= pattern.length) break;
+    }
     return false;
   }
 
