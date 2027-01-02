@@ -156,6 +156,8 @@
   }
 
   function formatOffset(minutes) {
+    /* 非数值输入不该拼出 UTC+NaN:NaN，返回空串交由调用方处理 */
+    if (!isFinite(minutes)) return '';
     var sign = minutes < 0 ? '-' : '+';
     var abs = Math.abs(minutes);
     return 'UTC' + sign + pad(Math.floor(abs / 60)) + ':' + pad(abs % 60);

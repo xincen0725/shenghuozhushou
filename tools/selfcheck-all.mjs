@@ -405,6 +405,11 @@ ok('conv 大小写转换', CV.caseConvert('hello world foo bar', 'camel') === 'h
   && CV.caseConvert('hello world', 'kebab') === 'hello-world', '');
 ok('conv slug 保留中文', CV.slugify('Hello 世界 foo!', '-') === 'hello-世界-foo', CV.slugify('Hello 世界 foo!', '-'));
 ok('conv 文本统计', (function () { const r = CV.textStats('你好 ab cdef\n线二\n\n段三'); return r.chinese === 6 && r.words === 8 && r.lines === 4 && r.paras === 2; })(), JSON.stringify(CV.textStats('你好 ab cdef\n线二\n\n段三')));
+/* 十四轮：结尾换行表示「最后一行结束」，不该多算一行 */
+ok('conv 行数不计尾随换行', (function () {
+  const r = CV.textStats('a\nb\n');
+  return r.lines === 2 && CV.textStats('a\nb').lines === 2 && CV.textStats('a\n\nb').lines === 3 && CV.textStats('').lines === 0 && CV.textStats('\n').lines === 0;
+})(), JSON.stringify([CV.textStats('a\nb\n').lines, CV.textStats('\n').lines]));
 ok('conv 排序自然序', CV.sortLines('b\na\nc10\nc2', 'natural') === 'a\nb\nc2\nc10', CV.sortLines('b\na\nc10\nc2', 'natural'));
 ok('conv 行去重', (function () { const r = CV.dedupeLines('a\nb\na'); return r.split('\n').length === 2; })(), '');
 ok('conv 行去重原型键', CV.dedupeLines('__proto__\ntoString\n__proto__\nfoo') === '__proto__\ntoString\nfoo', '');
@@ -413,6 +418,22 @@ ok('world E.164 15 位上限', W.parsePhone('+1212555012345678').ok === false, '
 ok('world 共享区号标记', (function () { const r = W.parsePhone('+12125550123'); return !!(r.sharedDial && r.sharedDial.length > 1); })(), '');
 ok('tz 夏令时空洞拒绝', T.localToUtc('America/New_York', '2026-03-08', '02:30').reason === 'nonexistent-local-time', '');
 ok('tz 负偏移搜索', T.search('-0:30').length === 0 && T.search('+5:45').length === 1, '');
+/* 十四轮：非数值偏移不该拼成 UTC+NaN:NaN；DST 边界按真实规则取值 */
+ok('tz formatOffset 非数值返回空串', T.formatOffset(NaN) === '' && T.formatOffset(undefined) === '' && T.formatOffset(Infinity) === '', String(T.formatOffset(NaN)));
+ok('tz formatOffset 半时区', T.formatOffset(-330) === 'UTC-05:30' && T.formatOffset(345) === 'UTC+05:45', T.formatOffset(-330));
+ok('tz 2027 美国 DST 切换时刻', T.offsetMinutes(T.zones.filter((z) => z.id === 'America/New_York')[0], Date.UTC(2027, 2, 14, 7)) === -240
+  && T.offsetMinutes(T.zones.filter((z) => z.id === 'America/New_York')[0], Date.UTC(2027, 10, 7, 6)) === -300, '');
+ok('tz 2027 欧洲 DST 切换时刻', T.offsetMinutes(T.zones.filter((z) => z.id === 'Europe/London')[0], Date.UTC(2027, 2, 28, 1)) === 60
+  && T.offsetMinutes(T.zones.filter((z) => z.id === 'Europe/London')[0], Date.UTC(2027, 9, 31, 1)) === 0, '');
+/* 十四轮：formatUnit 允许直接喂文本，且不因字符串抛错 */
+ok('conv formatUnit 接受字符串', CV.formatUnit('12') === '12' && CV.formatUnit('0.5') === '0.5' && CV.formatUnit('') === null && CV.formatUnit('abc') === null, String(CV.formatUnit('12')));
+/* 十四轮：加拿大邮编首字母只表示省，D/F/I/O/Q/U/W/Z 不用于首字母 */
+const ADX = (await import('../src/core/addr.js')).default;
+ok('addr 加拿大邮编首字母规则', (function () {
+  const okList = ['K1A 0B1', 'M5V 2T6', 'V6B 1A1'];
+  const badList = ['D1A 0B1', 'W1A 0B1', 'Z1A 0B1', 'F1A 0B1', 'I1A 0B1', 'O1A 0B1', 'Q1A 0B1', 'U1A 0B1', 'K1D 0B1'];
+  return okList.every((c) => ADX.validatePostcode('CA', c).ok === true) && badList.every((c) => ADX.validatePostcode('CA', c).ok === false);
+})(), JSON.stringify(ADX.validatePostcode('CA', 'D1A 0B1')));
 ok('hash 64B 候选无 sha3-256', !globalThis.SHT.hash.identify(globalThis.SHT.hash.digest('abc', 'sha3-512').hex).candidates.some((c) => c.algo === 'sha3-256'), '');
 ok('password 周期 4 重复检测', globalThis.SHT.password.strength('Aa1!Aa1!Aa1!Aa1!').warnings.some((w) => /重复/.test(w)), '');
 ok('id nanoid 长度上限 64', globalThis.SHT.id.nanoid(999).length === 64, '');

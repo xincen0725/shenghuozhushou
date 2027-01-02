@@ -36,7 +36,9 @@
       'house|门牌号|street|街道|postcode|邮编|city|城市',
       'Paris|75001|Lyon|69001|Marseille|13001|Toulouse|31000|Bordeaux|33000|Nice|06000',
       'Rue de la République|Avenue Victor Hugo|Rue des Écoles|Boulevard Saint-Germain|Rue de Rivoli', false],
-    ['CA', '加拿大', 'Canada', '^[A-Z]\\d[A-Z]\\s?\\d[A-Z]\\d$', 'K1A 0B1', 'Postal Code',
+    /* 加拿大 FSA 首字母只表示省/地区，D F I O Q U W Z 不用于首字母；
+       其余两个字母位不用 D F I O Q U，所以不能只按「字母-数字-字母」放行。 */
+    ['CA', '加拿大', 'Canada', '^[ABCEGHJKLMNPRSTVXY]\\d[ABCEGHJKLMNPRSTVWXYZ]\\s?\\d[ABCEGHJKLMNPRSTVWXYZ]\\d$', 'K1A 0B1', 'Postal Code',
       'house|门牌号|street|街道|city|城市|state|省|postcode|邮编',
       'Ottawa|K1A 0B1|Toronto|M5V 2T6|Vancouver|V6B 1A1|Montreal|H2Y 1C6|Calgary|T2P 1A1',
       'King Street|Queen Street|Main Street|Maple Avenue|Yonge Street|Bay Street', false],

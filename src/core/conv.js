@@ -354,7 +354,9 @@
     var cn = (s.match(/[\u4e00-\u9fa5]/g) || []).length;
     var latinWords = (s.match(/[A-Za-z0-9]+/g) || []).length;
     var chars = s.replace(/\s/g, '').length;
-    var lines = s ? s.split(/\r?\n/).length : 0;
+    /* 结尾换行是「结束最后一行」而不是又开一行，否则从编辑器复制来的文本会多算一行 */
+    var body = s.replace(/\r?\n$/, '');
+    var lines = body ? body.split(/\r?\n/).length : 0;
     var paras = s.trim() ? s.trim().split(/\n\s*\n/).length : 0;
     return {
       chars: chars,
@@ -502,9 +504,13 @@
   }
 
   function formatUnit(v) {
-    if (v === null || v === undefined || !isFinite(v)) return null;
-    if (v !== 0 && (Math.abs(v) > 1e12 || Math.abs(v) < 1e-9)) return v.toExponential(8);
-    var s = Number(v.toPrecision(12)).toString();
+    /* 允许直接喂输入框里的字符串：先 trim，空串与非数值一律按缺失处理 */
+    var raw = typeof v === 'string' ? v.trim() : v;
+    if (raw === '' || raw === null || raw === undefined) return null;
+    var n = Number(raw);
+    if (!isFinite(n)) return null;
+    if (n !== 0 && (Math.abs(n) > 1e12 || Math.abs(n) < 1e-9)) return n.toExponential(8);
+    var s = Number(n.toPrecision(12)).toString();
     return s;
   }
 
