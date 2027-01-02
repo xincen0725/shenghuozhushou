@@ -139,6 +139,9 @@
       if (rules[i].re.test(s)) hits.push({ carrier: rules[i].carrier, rule: rules[i].source });
     }
     if (!hits.length) return { ok: false, reason: 'not-found' };
+    /* 同一单号常同时命中泛规则（^\d{12}$）与带前缀的具体规则。规则串越长约束越具体，
+       按长度降序取第一条作为主判，候选列表仍全量返回。 */
+    hits.sort(function (a, b) { return b.rule.length - a.rule.length; });
     return { ok: true, carrier: hits[0].carrier, rule: hits[0].rule, candidates: hits };
   }
 

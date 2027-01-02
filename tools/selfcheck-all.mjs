@@ -154,6 +154,14 @@ ok('codec jwt expired detect', jd2 && jd2.ok && jd2.expired === true, String(jd2
 const yaml = K.jsonToYaml({ a: 1, b: ['x', 'y'], c: { d: true }, e: null });
 ok('codec jsonToYaml', yaml.ok && /^a: 1$/m.test(yaml.text) && /- x/.test(yaml.text) && /e: null/.test(yaml.text), (yaml.text || yaml.reason || '').slice(0, 140).replace(/\n/g, '\\n'));
 
+/* 十三轮：压缩/格式化不能改数值字面量（JSON.parse→stringify 会把 9007199254740993 变 …992） */
+const minBig = K.jsonMinify('{ "n" : 9007199254740993 , "a" : 1.0 , "s" : "\\u00e9" }');
+ok('codec jsonMinify 保留原始字面量', minBig.ok !== false && minBig.text === '{"n":9007199254740993,"a":1.0,"s":"\\u00e9"}', minBig.text || minBig.reason);
+const prettyBig = K.jsonPretty('{"n":9007199254740993,"a":{"b":[]}}');
+ok('codec jsonPretty 保留原始字面量', prettyBig.ok !== false && prettyBig.text.indexOf('9007199254740993') >= 0 && prettyBig.text.indexOf('"b": []') >= 0, (prettyBig.text || '').slice(0, 160));
+ok('codec jsonPretty 空对象仍出文档', K.jsonPretty('{}').text === '{}' && K.jsonPretty('[]').text === '[]', K.jsonPretty('{}').text);
+ok('codec jsonToYaml 空容器仍出文档', K.jsonToYaml('{}').text === '{}' && K.jsonToYaml('[]').text === '[]', K.jsonToYaml('{}').text);
+
 const rx = K.regexTest('(\\d+)', 'g', 'a1b22c333');
 ok('codec regexTest match', rx.ok && rx.matches.length === 3, rx.ok ? rx.matches.length : rx.reason);
 ok('codec regexTest invalid pattern', K.regexTest('([', 'g', 'x').ok === false, K.regexTest('([', 'g', 'x').reason);
@@ -228,6 +236,15 @@ ok('nameZh 100 with pinyin', zh.ok && zh.list.length === 100 && zh.list.every((x
 ok('nameEn 50', N.nameEn({ count: 50 }).list.length === 50, '');
 const pz = N.pinyinOf('张');
 ok('pinyinOf 张', typeof pz === 'string' && /zhang/i.test(pz), pz);
+/* 十三轮：charAt 逐码元遍历会把 emoji / 增补平面汉字拆成两个孤立代理项 */
+ok('pinyinOf 不拆代理对', N.pinyinOf('张😀中') === 'zhang1 😀 zhong1' && N.pinyinOf('𠮷') === '𠮷', JSON.stringify(N.pinyinOf('张😀中')));
+
+/* 十三轮：繁简字表补全（原表仅 1254 对，为/难/换/髮/幹/麵 等常用字不转换） */
+const TRAD_SAMPLE = '為什麼這個問題這麼難？還有頭髮、幹部、麵條、颱風、一隻鳥、後面。';
+ok('繁简 繁转简覆盖常用字', N.toSimplified(TRAD_SAMPLE) === '为什么这个问题这么难？还有头发、干部、面条、台风、一只鸟、后面。', N.toSimplified(TRAD_SAMPLE));
+ok('繁简 简转繁覆盖常用字', N.toTraditional('为什么这个问题这么难') === '為什麼這個問題這麼難', N.toTraditional('为什么这个问题这么难'));
+ok('繁简 一字多义不强行转', ['只', '系', '舍', '困', '周', '曲', '朴'].every(function (c) { return N.toTraditional(c) === c; }) && N.toTraditional('这样的话') === '這樣的話', N.toTraditional('只有这样系统宿舍困难'));
+ok('繁简 表规模与无冲突', (function () { const D = globalThis.SHT.hanconvData; return D && D.pairs > 2700 && D.conflicts.length === 0; })(), (function () { const D = globalThis.SHT.hanconvData; return D ? D.pairs + '/' + D.conflicts.length : 'missing'; })());
 
 const R = (await import('../src/core/random.js')).default;
 let idOk = 0;
@@ -258,6 +275,9 @@ ok('lookup portInfo 443', L.portInfo(443).service === 'https', '');
 ok('lookup plateRegion 京A', L.plateRegion('京A12345').province === '北京市', '');
 ok('lookup dnsType A', L.dnsType('A').ok === true, '');
 ok('lookup areaCode 010', (L.areaCode('010').list || []).length > 0, '');
+/* 十三轮：EMS 单号是两位字母前缀，原正则只允许一位，真实单号永远不命中 */
+ok('lookup 快递 EMS 两位前缀', (function () { const r = L.carrierByTracking('EA123456789CN'); return r.ok !== false && r.carrier === '邮政特快专递'; })(), JSON.stringify(L.carrierByTracking('EA123456789CN')).slice(0, 100));
+ok('lookup 快递 具体规则优先于泛规则', (function () { const r = L.carrierByTracking('773012345678'); return r.ok !== false && r.carrier === '申通快递' && r.candidates.length > 1; })(), (L.carrierByTracking('773012345678').carrier || ''));
 
 /* ---------- 数据层空库 ---------- */
 const IP = (await import('../src/core/ipdb.js')).default;

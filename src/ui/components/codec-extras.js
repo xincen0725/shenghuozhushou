@@ -211,9 +211,7 @@
       if (!ui.h.callable('names.' + fn)) { slot.appendChild(ui.h.note('转换模块未加载', 'warn')); return; }
       var text = input.get();
       if (!text) { slot.appendChild(ui.h.note('请先输入文本', 'warn')); return; }
-      var out = kind === 'pinyin'
-        ? Array.prototype.map.call(text, function (ch) { return SHT.names.pinyinOf(ch); }).join(' ')
-        : SHT.names[fn](text);
+      var out = kind === 'pinyin' ? SHT.names.pinyinOf(text) : SHT.names[fn](text);
       var check = ui.h.okText(out);
       if (!check.ok) { slot.appendChild(ui.h.note(ui.reason(check.reason), 'warn')); return; }
       slot.appendChild(el('pre', { class: 'out', text: check.text }));
@@ -222,7 +220,7 @@
       ]));
     }
 
-    return card('繁简与拼音', '简体转繁体、繁体转简体，以及汉字转拼音。', [
+    return card('繁简与拼音', '简体转繁体、繁体转简体，以及姓名常用字的拼音（未收录的字原样保留）。', [
       input.el,
       el('div', { class: 'row mt12' }, [
         ui.h.button('转繁体', function () { run('trad'); }, 'primary'),

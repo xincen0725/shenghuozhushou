@@ -88,7 +88,6 @@
 
       function refresh() {
         ui.h.clear(libSlot);
-        ui.h.clear(ioSlot);
         var rows = [];
         var done = 0;
         libSlot.appendChild(ui.h.note('正在读取各库状态…'));

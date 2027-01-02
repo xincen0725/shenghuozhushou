@@ -163,8 +163,10 @@
     var map = data().pinyin;
     var s = (hanzi === null || hanzi === undefined) ? '' : String(hanzi);
     var out = [];
-    for (var i = 0; i < s.length; i++) {
-      var c = s.charAt(i);
+    /* 按码位遍历：charAt 会把 emoji 与增补平面汉字拆成两个孤立代理项 */
+    var chars = Array.from(s);
+    for (var i = 0; i < chars.length; i++) {
+      var c = chars[i];
       out.push(map[c] || c);
     }
     return out.join(' ');

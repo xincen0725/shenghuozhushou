@@ -438,8 +438,64 @@
     return { ok: true, value: value };
   }
 
+  /* 按结构字符重排，数字与字符串一律原样搬运。
+     JSON.parse → JSON.stringify 的写法会把 9007199254740993 变成 …992、1.0 变成 1，
+     对「压缩/格式化」来说等于篡改内容，所以只扫结构不做解析重建。 */
+  function jsonRewrite(text, indent) {
+    var out = '';
+    var depth = 0;
+    var i = 0;
+    var n = text.length;
+    var nl = function (d) {
+      return indent > 0 ? '\n' + new Array(d * indent + 1).join(' ') : '';
+    };
+    while (i < n) {
+      var ch = text.charAt(i);
+      if (ch === '"') {
+        var j = i + 1;
+        while (j < n) {
+          var cj = text.charAt(j);
+          if (cj === '\\') { j += 2; continue; }
+          j += 1;
+          if (cj === '"') break;
+        }
+        out += text.slice(i, j);
+        i = j;
+        continue;
+      }
+      if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') { i += 1; continue; }
+      if (ch === '{' || ch === '[') {
+        var close = ch === '{' ? '}' : ']';
+        var k = i + 1;
+        while (k < n && /\s/.test(text.charAt(k))) k += 1;
+        if (text.charAt(k) === close) { out += ch + close; i = k + 1; continue; }
+        depth += 1;
+        out += ch + nl(depth);
+        i += 1;
+        continue;
+      }
+      if (ch === '}' || ch === ']') {
+        depth -= 1;
+        out += nl(depth) + ch;
+        i += 1;
+        continue;
+      }
+      if (ch === ',') { out += ',' + nl(depth); i += 1; continue; }
+      if (ch === ':') { out += indent > 0 ? ': ' : ':'; i += 1; continue; }
+      var start = i;
+      while (i < n && !/[\s,:\[\]{}"]/.test(text.charAt(i))) i += 1;
+      out += text.slice(start, i);
+    }
+    return out;
+  }
+
   function jsonPretty(value, opts) {
     var indent = opts && isFinite(Number(opts.indent)) ? Math.max(0, Math.min(8, Number(opts.indent))) : 2;
+    if (typeof value === 'string') {
+      var src = parseJson(value);
+      if (!src.ok) return fail('invalid-json');
+      return { ok: true, text: jsonRewrite(value, indent) };
+    }
     var parsed = parseJson(value);
     if (!parsed.ok) return fail('invalid-json');
     try {
@@ -450,6 +506,11 @@
   }
 
   function jsonMinify(value) {
+    if (typeof value === 'string') {
+      var src = parseJson(value);
+      if (!src.ok) return fail('invalid-json');
+      return { ok: true, text: jsonRewrite(value, 0) };
+    }
     var parsed = parseJson(value);
     if (!parsed.ok) return fail('invalid-json');
     try {
@@ -537,6 +598,8 @@
     try {
       var lines = [];
       yamlNode(parsed.value, 0, lines);
+      /* 空对象/空数组在块式 YAML 里没有子节点，空文本会被当成「没有文档」 */
+      if (!lines.length) lines.push(Array.isArray(parsed.value) ? '[]' : '{}');
       return { ok: true, text: lines.join('\n') };
     } catch (e) {
       return fail('not-serializable', e.message);
